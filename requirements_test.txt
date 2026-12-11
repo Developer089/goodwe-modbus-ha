@@ -1,0 +1,6 @@
+# Test dependencies (Python 3.13). pytest-homeassistant-custom-component 0.13.316
+# pins Home Assistant 2026.2.3 and its matching pytest stack.
+pytest-homeassistant-custom-component==0.13.316
+pytest==9.0.0
+pytest-cov==7.0.0
+goodwe==0.4.10

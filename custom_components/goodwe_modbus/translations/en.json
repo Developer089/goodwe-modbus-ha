@@ -1,0 +1,248 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to a GoodWe inverter",
+        "description": "Readings are validated before they reach Home Assistant, so spikes and drops do not end up in the statistics.",
+        "data": {
+          "host": "Host",
+          "protocol": "Protocol",
+          "port": "Port",
+          "family": "Inverter family",
+          "comm_addr": "Communication address"
+        },
+        "data_description": {
+          "host": "IP address or hostname of the inverter (WiFi/LAN kit).",
+          "protocol": "UDP uses port 8899 (WiFi/LAN kit). Modbus TCP uses port 502 (LAN kit with Modbus TCP, newer firmware).",
+          "port": "8899 for UDP. For TCP usually 502; 8899 is replaced by 502 automatically.",
+          "family": "Leave on auto-detect unless detection fails. ES/EM/BP inverters work over UDP only.",
+          "comm_addr": "0 = library default (0xF7 for ET/ES, 0x7F for DT)."
+        }
+      },
+      "reconfigure": {
+        "title": "Change the connection",
+        "data": {
+          "host": "Host",
+          "protocol": "Protocol",
+          "port": "Port",
+          "family": "Inverter family",
+          "comm_addr": "Communication address"
+        },
+        "data_description": {
+          "host": "IP address or hostname of the inverter (WiFi/LAN kit).",
+          "protocol": "UDP uses port 8899 (WiFi/LAN kit). Modbus TCP uses port 502 (LAN kit with Modbus TCP, newer firmware).",
+          "port": "8899 for UDP. For TCP usually 502; 8899 is replaced by 502 automatically.",
+          "family": "Leave on auto-detect unless detection fails. ES/EM/BP inverters work over UDP only.",
+          "comm_addr": "0 = library default (0xF7 for ET/ES, 0x7F for DT)."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot connect to the inverter. Check the host, protocol and port.",
+      "es_requires_udp": "ES/EM/BP inverters can be read over UDP only.",
+      "udp_port_must_be_8899": "UDP works on port 8899 only.",
+      "tcp_port_not_8899": "Port 8899 is reserved for UDP; use 502 for Modbus TCP.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This inverter is already configured.",
+      "reconfigure_successful": "The connection was updated.",
+      "unique_id_mismatch": "A different inverter (serial number) answered at this address."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "GoodWe Modbus options",
+        "data": {
+          "scan_interval": "Polling interval",
+          "timeout": "Request timeout",
+          "retries": "Retries",
+          "filter_enabled": "Filter invalid readings",
+          "strictness": "Filter strictness",
+          "midnight_window": "Midnight window for daily resets",
+          "rated_power": "Rated power (0 = auto)",
+          "grid_max_power": "Grid connection limit (0 = auto)",
+          "grace_period": "Grace period when offline",
+          "zero_power_when_offline": "Report 0 W when the inverter is offline"
+        },
+        "data_description": {
+          "scan_interval": "Seconds between reads (5–300).",
+          "timeout": "Seconds to wait for one answer from the inverter.",
+          "retries": "How often a failed request is repeated.",
+          "filter_enabled": "When off, only 'no data' values (0xFFFF and similar) are removed.",
+          "strictness": "Stricter settings need more confirming reads before an unusual jump is accepted.",
+          "midnight_window": "Minutes around local midnight in which daily counters may reset.",
+          "rated_power": "kW. Used for plausibility limits. Leave 0 to read it from the inverter or its model name.",
+          "grid_max_power": "kW. Maximum grid import/export. 0 = 4 × rated power, at least 50 kW.",
+          "grace_period": "Seconds the last values stay available after the inverter stops answering. Must be at least twice the polling interval. Energy counters always keep their last value.",
+          "zero_power_when_offline": "PV, AC and backup power sensors show 0 W instead of unavailable after the grace period (e.g. at night)."
+        }
+      }
+    },
+    "error": {
+      "grace_too_short": "The grace period must be at least twice the polling interval."
+    }
+  },
+  "selector": {
+    "protocol": {
+      "options": {
+        "udp": "UDP (port 8899)",
+        "tcp": "Modbus TCP (port 502)"
+      }
+    },
+    "family": {
+      "options": {
+        "auto": "Auto-detect",
+        "ET": "ET / EH / BT / BH",
+        "ES": "ES / EM / BP",
+        "DT": "DT / MS / NS / XS"
+      }
+    },
+    "strictness": {
+      "options": {
+        "relaxed": "Relaxed",
+        "normal": "Normal",
+        "strict": "Strict"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "ppv": {
+        "name": "PV power"
+      },
+      "ppv1": {
+        "name": "PV1 power"
+      },
+      "ppv2": {
+        "name": "PV2 power"
+      },
+      "ppv3": {
+        "name": "PV3 power"
+      },
+      "ppv4": {
+        "name": "PV4 power"
+      },
+      "vpv1": {
+        "name": "PV1 voltage"
+      },
+      "vpv2": {
+        "name": "PV2 voltage"
+      },
+      "vpv3": {
+        "name": "PV3 voltage"
+      },
+      "vpv4": {
+        "name": "PV4 voltage"
+      },
+      "ipv1": {
+        "name": "PV1 current"
+      },
+      "ipv2": {
+        "name": "PV2 current"
+      },
+      "ipv3": {
+        "name": "PV3 current"
+      },
+      "ipv4": {
+        "name": "PV4 current"
+      },
+      "active_power": {
+        "name": "Grid active power"
+      },
+      "house_consumption": {
+        "name": "House consumption"
+      },
+      "battery_soc": {
+        "name": "Battery state of charge"
+      },
+      "battery_soh": {
+        "name": "Battery state of health"
+      },
+      "battery_temperature": {
+        "name": "Battery temperature"
+      },
+      "pbattery1": {
+        "name": "Battery power"
+      },
+      "vbattery1": {
+        "name": "Battery voltage"
+      },
+      "ibattery1": {
+        "name": "Battery current"
+      },
+      "temperature": {
+        "name": "Inverter temperature"
+      },
+      "work_mode_label": {
+        "name": "Work mode"
+      },
+      "e_total": {
+        "name": "Total PV generation"
+      },
+      "e_day": {
+        "name": "Today's PV generation"
+      },
+      "e_total_exp": {
+        "name": "Total energy export"
+      },
+      "e_day_exp": {
+        "name": "Today's energy export"
+      },
+      "e_total_imp": {
+        "name": "Total energy import"
+      },
+      "e_day_imp": {
+        "name": "Today's energy import"
+      },
+      "e_load_total": {
+        "name": "Total load"
+      },
+      "e_load_day": {
+        "name": "Today's load"
+      },
+      "e_bat_charge_total": {
+        "name": "Total battery charge"
+      },
+      "e_bat_discharge_total": {
+        "name": "Total battery discharge"
+      },
+      "e_bat_charge_day": {
+        "name": "Today's battery charge"
+      },
+      "e_bat_discharge_day": {
+        "name": "Today's battery discharge"
+      },
+      "meter_e_total_exp": {
+        "name": "Meter total export"
+      },
+      "meter_e_total_imp": {
+        "name": "Meter total import"
+      },
+      "h_total": {
+        "name": "Total operating hours"
+      },
+      "rejected_readings": {
+        "name": "Rejected readings"
+      },
+      "last_successful_poll": {
+        "name": "Last successful poll"
+      }
+    }
+  },
+  "issues": {
+    "rated_power_unknown": {
+      "title": "Rated power of {title} is unknown",
+      "description": "The rated power could not be read from the inverter or its model name, so a conservative 30 kW is used for plausibility limits. Set the rated power in the integration options for better filtering."
+    },
+    "counter_rebased": {
+      "title": "Energy counter {sensor} of {title} was reset",
+      "description": "The inverter reported a much lower value for {sensor} for a long time (inverter replaced or counter reset). The integration continues from the last value, so the statistics stay continuous. Current offset: {offset}."
+    },
+    "many_rejections": {
+      "title": "Many invalid readings from {title}",
+      "description": "{count} readings were rejected in the last hour. Check the connection (UDP vs. Modbus TCP, WiFi/LAN kit) and the inverter firmware, or lower the filter strictness in the options. See the README for details."
+    }
+  }
+}

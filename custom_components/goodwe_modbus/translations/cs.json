@@ -1,0 +1,248 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Připojení ke střídači GoodWe",
+        "description": "Hodnoty se před předáním do Home Assistantu ověřují, takže výkyvy a propady se nedostanou do statistik.",
+        "data": {
+          "host": "Adresa",
+          "protocol": "Protokol",
+          "port": "Port",
+          "family": "Řada střídače",
+          "comm_addr": "Komunikační adresa"
+        },
+        "data_description": {
+          "host": "IP adresa nebo název hostitele střídače (WiFi/LAN modul).",
+          "protocol": "UDP používá port 8899 (WiFi/LAN modul). Modbus TCP používá port 502 (LAN modul s Modbus TCP, novější firmware).",
+          "port": "8899 pro UDP. Pro TCP obvykle 502; 8899 se automaticky nahradí 502.",
+          "family": "Ponechte automatickou detekci; pokud selže, zvolte řadu ručně. Střídače ES/EM/BP fungují jen přes UDP.",
+          "comm_addr": "0 = výchozí hodnota knihovny (0xF7 pro ET/ES, 0x7F pro DT)."
+        }
+      },
+      "reconfigure": {
+        "title": "Změna připojení",
+        "data": {
+          "host": "Adresa",
+          "protocol": "Protokol",
+          "port": "Port",
+          "family": "Řada střídače",
+          "comm_addr": "Komunikační adresa"
+        },
+        "data_description": {
+          "host": "IP adresa nebo název hostitele střídače (WiFi/LAN modul).",
+          "protocol": "UDP používá port 8899 (WiFi/LAN modul). Modbus TCP používá port 502 (LAN modul s Modbus TCP, novější firmware).",
+          "port": "8899 pro UDP. Pro TCP obvykle 502; 8899 se automaticky nahradí 502.",
+          "family": "Ponechte automatickou detekci; pokud selže, zvolte řadu ručně. Střídače ES/EM/BP fungují jen přes UDP.",
+          "comm_addr": "0 = výchozí hodnota knihovny (0xF7 pro ET/ES, 0x7F pro DT)."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Nelze se připojit ke střídači. Zkontrolujte adresu, protokol a port.",
+      "es_requires_udp": "Střídače ES/EM/BP lze číst jen přes UDP.",
+      "udp_port_must_be_8899": "UDP funguje jen na portu 8899.",
+      "tcp_port_not_8899": "Port 8899 je vyhrazen pro UDP; pro Modbus TCP použijte 502.",
+      "unknown": "Neočekávaná chyba."
+    },
+    "abort": {
+      "already_configured": "Tento střídač je již nastaven.",
+      "reconfigure_successful": "Připojení bylo aktualizováno.",
+      "unique_id_mismatch": "Na této adrese odpověděl jiný střídač (jiné sériové číslo)."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Možnosti GoodWe Modbus",
+        "data": {
+          "scan_interval": "Interval čtení",
+          "timeout": "Časový limit požadavku",
+          "retries": "Počet opakování",
+          "filter_enabled": "Filtrovat neplatné hodnoty",
+          "strictness": "Přísnost filtru",
+          "midnight_window": "Okno kolem půlnoci pro denní nulování",
+          "rated_power": "Jmenovitý výkon (0 = automaticky)",
+          "grid_max_power": "Limit připojení k síti (0 = automaticky)",
+          "grace_period": "Doba tolerance výpadku",
+          "zero_power_when_offline": "Hlásit 0 W, když je střídač offline"
+        },
+        "data_description": {
+          "scan_interval": "Počet sekund mezi čteními (5–300).",
+          "timeout": "Počet sekund čekání na jednu odpověď střídače.",
+          "retries": "Kolikrát se neúspěšný požadavek zopakuje.",
+          "filter_enabled": "Při vypnutí se odstraňují jen hodnoty „bez dat“ (0xFFFF apod.).",
+          "strictness": "Přísnější nastavení vyžaduje více potvrzujících čtení, než je neobvyklý skok přijat.",
+          "midnight_window": "Počet minut kolem místní půlnoci, ve kterých se mohou denní čítače vynulovat.",
+          "rated_power": "kW. Slouží pro meze věrohodnosti. Ponechte 0 pro zjištění ze střídače nebo z názvu modelu.",
+          "grid_max_power": "kW. Maximální odběr/dodávka ze sítě. 0 = 4 × jmenovitý výkon, nejméně 50 kW.",
+          "grace_period": "Počet sekund, po které zůstanou poslední hodnoty dostupné, když střídač přestane odpovídat. Musí být alespoň dvojnásobek intervalu čtení. Čítače energie si vždy ponechají poslední hodnotu.",
+          "zero_power_when_offline": "Senzory výkonu FV, AC a záložního výstupu ukazují po uplynutí tolerance 0 W místo nedostupné (např. v noci)."
+        }
+      }
+    },
+    "error": {
+      "grace_too_short": "Doba tolerance musí být alespoň dvojnásobek intervalu čtení."
+    }
+  },
+  "selector": {
+    "protocol": {
+      "options": {
+        "udp": "UDP (port 8899)",
+        "tcp": "Modbus TCP (port 502)"
+      }
+    },
+    "family": {
+      "options": {
+        "auto": "Automatická detekce",
+        "ET": "ET / EH / BT / BH",
+        "ES": "ES / EM / BP",
+        "DT": "DT / MS / NS / XS"
+      }
+    },
+    "strictness": {
+      "options": {
+        "relaxed": "Mírná",
+        "normal": "Normální",
+        "strict": "Přísná"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "ppv": {
+        "name": "Výkon FV"
+      },
+      "ppv1": {
+        "name": "Výkon FV1"
+      },
+      "ppv2": {
+        "name": "Výkon FV2"
+      },
+      "ppv3": {
+        "name": "Výkon FV3"
+      },
+      "ppv4": {
+        "name": "Výkon FV4"
+      },
+      "vpv1": {
+        "name": "Napětí FV1"
+      },
+      "vpv2": {
+        "name": "Napětí FV2"
+      },
+      "vpv3": {
+        "name": "Napětí FV3"
+      },
+      "vpv4": {
+        "name": "Napětí FV4"
+      },
+      "ipv1": {
+        "name": "Proud FV1"
+      },
+      "ipv2": {
+        "name": "Proud FV2"
+      },
+      "ipv3": {
+        "name": "Proud FV3"
+      },
+      "ipv4": {
+        "name": "Proud FV4"
+      },
+      "active_power": {
+        "name": "Činný výkon sítě"
+      },
+      "house_consumption": {
+        "name": "Spotřeba domu"
+      },
+      "battery_soc": {
+        "name": "Stav nabití baterie"
+      },
+      "battery_soh": {
+        "name": "Stav baterie (SoH)"
+      },
+      "battery_temperature": {
+        "name": "Teplota baterie"
+      },
+      "pbattery1": {
+        "name": "Výkon baterie"
+      },
+      "vbattery1": {
+        "name": "Napětí baterie"
+      },
+      "ibattery1": {
+        "name": "Proud baterie"
+      },
+      "temperature": {
+        "name": "Teplota střídače"
+      },
+      "work_mode_label": {
+        "name": "Pracovní režim"
+      },
+      "e_total": {
+        "name": "Celková výroba FV"
+      },
+      "e_day": {
+        "name": "Dnešní výroba FV"
+      },
+      "e_total_exp": {
+        "name": "Celková dodávka energie"
+      },
+      "e_day_exp": {
+        "name": "Dnešní dodávka energie"
+      },
+      "e_total_imp": {
+        "name": "Celkový odběr energie"
+      },
+      "e_day_imp": {
+        "name": "Dnešní odběr energie"
+      },
+      "e_load_total": {
+        "name": "Celková spotřeba"
+      },
+      "e_load_day": {
+        "name": "Dnešní spotřeba"
+      },
+      "e_bat_charge_total": {
+        "name": "Celkové nabití baterie"
+      },
+      "e_bat_discharge_total": {
+        "name": "Celkové vybití baterie"
+      },
+      "e_bat_charge_day": {
+        "name": "Dnešní nabití baterie"
+      },
+      "e_bat_discharge_day": {
+        "name": "Dnešní vybití baterie"
+      },
+      "meter_e_total_exp": {
+        "name": "Celková dodávka (elektroměr)"
+      },
+      "meter_e_total_imp": {
+        "name": "Celkový odběr (elektroměr)"
+      },
+      "h_total": {
+        "name": "Celková doba provozu"
+      },
+      "rejected_readings": {
+        "name": "Odmítnuté hodnoty"
+      },
+      "last_successful_poll": {
+        "name": "Poslední úspěšné čtení"
+      }
+    }
+  },
+  "issues": {
+    "rated_power_unknown": {
+      "title": "Jmenovitý výkon {title} není znám",
+      "description": "Jmenovitý výkon nelze zjistit ze střídače ani z názvu modelu, proto se pro meze věrohodnosti používá opatrných 30 kW. Pro lepší filtrování nastavte jmenovitý výkon v možnostech integrace."
+    },
+    "counter_rebased": {
+      "title": "Čítač energie {sensor} střídače {title} byl vynulován",
+      "description": "Střídač dlouhodobě hlásí výrazně nižší hodnotu {sensor} (výměna střídače nebo vynulování čítače). Integrace pokračuje od poslední hodnoty, takže statistiky zůstanou souvislé. Aktuální posun: {offset}."
+    },
+    "many_rejections": {
+      "title": "Mnoho neplatných hodnot ze střídače {title}",
+      "description": "Za poslední hodinu bylo odmítnuto {count} hodnot. Zkontrolujte připojení (UDP vs. Modbus TCP, WiFi/LAN modul) a firmware střídače, případně snižte přísnost filtru v možnostech. Podrobnosti najdete v README."
+    }
+  }
+}

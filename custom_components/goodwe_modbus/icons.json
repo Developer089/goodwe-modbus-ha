@@ -1,0 +1,18 @@
+{
+  "entity": {
+    "sensor": {
+      "rejected_readings": {
+        "default": "mdi:filter-remove-outline"
+      },
+      "last_successful_poll": {
+        "default": "mdi:clock-check-outline"
+      },
+      "work_mode_label": {
+        "default": "mdi:cog-outline"
+      },
+      "h_total": {
+        "default": "mdi:timer-outline"
+      }
+    }
+  }
+}
