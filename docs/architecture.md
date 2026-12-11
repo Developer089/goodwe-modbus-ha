@@ -6,7 +6,7 @@ This document is binding for implementation. When something here is ambiguous, c
 
 | Decision | Choice | Reason |
 |---|---|---|
-| Protocol layer | Use the **`goodwe` PyPI library, pinned `goodwe==0.4.10`** (the same pin as HA core and HACS 0.9.9.31). No hand-written register maps. | It covers ET/EH/BT/BH (+ESA/EHA), ES/EM/BP and DT/MS/D-NS/XS, autodetection, UDP AA55, Modbus-RTU-over-UDP and Modbus TCP. All known data glitches are value-level problems (corrupt frames, inverter bugs), not decoding errors in the library, so a validation layer on top of the library fixes them. Using the same pin as core avoids dependency conflicts in one HA install. A hand-written map would re-create years of model-specific fixes. |
+| Protocol layer | Use the **`goodwe` PyPI library, requirement `goodwe>=0.4.10`** (HA core and HACS 0.9.9.31 pin 0.4.10; hassfest requires a minimum version for a package core already depends on). No hand-written register maps. | It covers ET/EH/BT/BH (+ESA/EHA), ES/EM/BP and DT/MS/D-NS/XS, autodetection, UDP AA55, Modbus-RTU-over-UDP and Modbus TCP. All known data glitches are value-level problems (corrupt frames, inverter bugs), not decoding errors in the library, so a validation layer on top of the library fixes them. Following the core version avoids dependency conflicts in one HA install. A hand-written map would re-create years of model-specific fixes. |
 | Domain | `goodwe_modbus` | Must not collide with core/HACS `goodwe`. Both can be installed side by side. |
 | Scope v1 | **Read-only**: sensors + diagnostic sensors. No settings writes, numbers, selects or buttons. | The differentiator is clean data. Writes can come in v2 through the library's `write_setting`. |
 | Validation location | Pure module `validation.py` (stdlib only). The coordinator applies it to every poll **before** `coordinator.data` is set. | Unit-testable without HA. Entities never see raw data. |
@@ -59,7 +59,7 @@ hacs.json, README.md, README.cs.md, info.md, LICENSE (MIT), .github/workflows/{v
   "integration_type": "device",
   "iot_class": "local_polling",
   "loggers": ["goodwe"],
-  "requirements": ["goodwe==0.4.10"],
+  "requirements": ["goodwe>=0.4.10"],
   "version": "0.1.0"
 }
 ```
@@ -71,7 +71,7 @@ DOMAIN: Final = "goodwe_modbus"
 PLATFORMS: Final = [Platform.SENSOR]
 
 CONF_PROTOCOL = "protocol"            # "udp" | "tcp"
-CONF_FAMILY = "family"                # "auto" | "ET" | "ES" | "DT"
+CONF_FAMILY = "family"                # "auto" | "et" | "es" | "dt"
 CONF_COMM_ADDR = "comm_addr"          # int, 0 = library default
 CONF_SCAN_INTERVAL = "scan_interval"  # seconds
 CONF_TIMEOUT = "timeout"              # seconds, library per-request timeout
@@ -86,7 +86,7 @@ CONF_ZERO_POWER_WHEN_OFFLINE = "zero_power_when_offline"  # bool
 
 PROTOCOL_UDP, PROTOCOL_TCP = "udp", "tcp"
 DEFAULT_PORT = {PROTOCOL_UDP: 8899, PROTOCOL_TCP: 502}
-FAMILIES = ("auto", "ET", "ES", "DT")
+FAMILIES = ("auto", "et", "es", "dt")  # lowercase: hassfest requires lowercase selector keys
 DEFAULT_SCAN_INTERVAL = 10      # min 5, max 300
 DEFAULT_TIMEOUT = 2             # 1..10
 DEFAULT_RETRIES = 3             # 0..10
@@ -171,7 +171,7 @@ async def async_unload_entry(hass, entry) -> bool        # unload platforms, coo
 async def async_remove_entry(hass, entry) -> None       # Store(...).async_remove()
 ```
 
-The family string passed to `goodwe.connect` is `None` for "auto", otherwise "ET", "ES" or "DT".
+The family string passed to `goodwe.connect` is `None` for "auto", otherwise the stored lowercase value upper-cased: "ET", "ES" or "DT".
 
 ### 2.7 `entity.py`, `sensor.py`
 
@@ -478,7 +478,7 @@ Step `user`, `data` fields:
 | `host` | text | — | required; IP or hostname |
 | `protocol` | select `udp`/`tcp` | `udp` | ES family requires `udp` (error `es_requires_udp`) |
 | `port` | number 1–65535 | 8899 (udp) / 502 (tcp) | for `udp` must be 8899 (the library chooses UDP only on 8899): error `udp_port_must_be_8899`; for `tcp` must not be 8899 |
-| `family` | select `auto`/`ET`/`ES`/`DT` | `auto` | — |
+| `family` | select `auto`/`et`/`es`/`dt` | `auto` | — |
 | `comm_addr` | number 0–255 | 0 | 0 = library default (0xF7 ET/ES, 0x7F DT) |
 
 Port pre-fill: show the form once with the default 8899. If the user changes the protocol to tcp but leaves port 8899, replace it with 502 instead of showing an error (convenience). Then `goodwe.connect(host, port, family_or_None, comm_addr, timeout=DEFAULT_TIMEOUT, retries=DEFAULT_RETRIES)`. `InverterError` → error `cannot_connect`. `await async_set_unique_id(inverter.serial_number)`, `_abort_if_unique_id_configured(updates={host, port, protocol})`. Title: `f"GoodWe {inverter.model_name}"`. Store the detected family (`type(inverter).__name__`: ET/ES/DT) in `data["detected_family"]` so later reloads can skip discovery: pass it to `connect` when `family == "auto"`.

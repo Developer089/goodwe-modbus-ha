@@ -63,7 +63,7 @@ If HACS is not installed yet, follow the [official HACS installation guide](http
 3. **Restart Home Assistant.**
 4. Add **GoodWe Modbus** under **Settings → Devices & services → Add integration**.
 
-Home Assistant installs the pinned `goodwe` dependency automatically. Manual installations need manual updates.
+Home Assistant installs the required `goodwe` library (0.4.10 or newer) automatically. Manual installations need manual updates.
 
 ## Configuration
 

@@ -12,7 +12,7 @@ PLATFORMS: Final = [Platform.SENSOR]
 MANUFACTURER: Final = "GoodWe"
 
 CONF_PROTOCOL: Final = "protocol"  # "udp" | "tcp"
-CONF_FAMILY: Final = "family"  # "auto" | "ET" | "ES" | "DT"
+CONF_FAMILY: Final = "family"  # "auto" | "et" | "es" | "dt"
 CONF_COMM_ADDR: Final = "comm_addr"  # int, 0 = library default
 CONF_DETECTED_FAMILY: Final = "detected_family"  # family found during setup
 CONF_SCAN_INTERVAL: Final = "scan_interval"  # seconds
@@ -33,7 +33,7 @@ UDP_PORT: Final = 8899
 DEFAULT_PORT: Final = {PROTOCOL_UDP: 8899, PROTOCOL_TCP: 502}
 
 FAMILY_AUTO: Final = "auto"
-FAMILIES: Final = (FAMILY_AUTO, "ET", "ES", "DT")
+FAMILIES: Final = (FAMILY_AUTO, "et", "es", "dt")
 DEFAULT_COMM_ADDR: Final = 0
 
 STRICTNESS_LEVELS: Final = ("relaxed", "normal", "strict")

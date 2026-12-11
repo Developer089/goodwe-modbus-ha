@@ -119,14 +119,14 @@ def normalize_connection(user_input: dict[str, Any]) -> tuple[dict[str, Any], st
         CONF_HOST: str(user_input[CONF_HOST]).strip(),
         CONF_PROTOCOL: user_input[CONF_PROTOCOL],
         CONF_PORT: int(user_input[CONF_PORT]),
-        CONF_FAMILY: user_input[CONF_FAMILY],
+        CONF_FAMILY: str(user_input[CONF_FAMILY]).lower(),
         CONF_COMM_ADDR: int(user_input[CONF_COMM_ADDR]),
     }
     protocol = data[CONF_PROTOCOL]
     if protocol == PROTOCOL_TCP and data[CONF_PORT] == UDP_PORT:
         # Convenience: switching to TCP while keeping the UDP default port.
         data[CONF_PORT] = DEFAULT_PORT[PROTOCOL_TCP]
-    if data[CONF_FAMILY] == "ES" and protocol != PROTOCOL_UDP:
+    if data[CONF_FAMILY] == "es" and protocol != PROTOCOL_UDP:
         return data, "es_requires_udp"
     if protocol == PROTOCOL_UDP and data[CONF_PORT] != UDP_PORT:
         return data, "udp_port_must_be_8899"
@@ -141,7 +141,7 @@ async def async_connect(data: dict[str, Any], detected: str | None = None) -> go
     return await goodwe.connect(
         host=data[CONF_HOST],
         port=data[CONF_PORT],
-        family=family if family != FAMILY_AUTO else detected,
+        family=family.upper() if family != FAMILY_AUTO else detected,
         comm_addr=data[CONF_COMM_ADDR],
         timeout=DEFAULT_TIMEOUT,
         retries=DEFAULT_RETRIES,

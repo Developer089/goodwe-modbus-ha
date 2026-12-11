@@ -42,7 +42,7 @@ _LOGGER = logging.getLogger(__name__)
 def connect_family(family: str | None, detected: str | None) -> str | None:
     """Return the family string for goodwe.connect (None = autodetect)."""
     if family and family != FAMILY_AUTO:
-        return family
+        return family.upper()
     return detected or None
 
 

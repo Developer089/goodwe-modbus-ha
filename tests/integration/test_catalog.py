@@ -108,7 +108,7 @@ def test_manifest() -> None:
     """The manifest has the required fields."""
     manifest = _strings("manifest.json")
     assert manifest["domain"] == "goodwe_modbus"
-    assert manifest["requirements"] == ["goodwe==0.4.10"]
+    assert manifest["requirements"] == ["goodwe>=0.4.10"]
     assert manifest["config_flow"] is True
     assert manifest["iot_class"] == "local_polling"
     assert manifest["version"] == "0.1.0"

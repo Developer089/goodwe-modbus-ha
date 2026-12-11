@@ -111,7 +111,7 @@ async def test_es_requires_udp(hass: HomeAssistant, mock_connect: AsyncMock) -> 
     result = await _start(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {**USER_INPUT, CONF_PROTOCOL: "tcp", CONF_PORT: 502, CONF_FAMILY: "ES"},
+        {**USER_INPUT, CONF_PROTOCOL: "tcp", CONF_PORT: 502, CONF_FAMILY: "es"},
     )
     assert result["errors"] == {"base": "es_requires_udp"}
     mock_connect.assert_not_awaited()
@@ -148,7 +148,7 @@ async def test_explicit_family_passed(
     """A chosen family is passed to the library."""
     result = await _start(hass)
     await hass.config_entries.flow.async_configure(
-        result["flow_id"], {**USER_INPUT, CONF_FAMILY: "ET"}
+        result["flow_id"], {**USER_INPUT, CONF_FAMILY: "et"}
     )
     assert mock_connect.call_args.kwargs["family"] == "ET"
 

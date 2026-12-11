@@ -94,9 +94,9 @@
     "family": {
       "options": {
         "auto": "Automatická detekce",
-        "ET": "ET / EH / BT / BH",
-        "ES": "ES / EM / BP",
-        "DT": "DT / MS / NS / XS"
+        "et": "ET / EH / BT / BH",
+        "es": "ES / EM / BP",
+        "dt": "DT / MS / NS / XS"
       }
     },
     "strictness": {
