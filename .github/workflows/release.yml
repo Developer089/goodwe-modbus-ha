@@ -1,0 +1,37 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  release-zip:
+    name: Build and attach release asset
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check that the tag matches the manifest version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="$(jq -r .version custom_components/goodwe_modbus/manifest.json)"
+          if [ "${TAG#v}" != "$version" ]; then
+            echo "::error::Release tag $TAG does not match manifest version $version"
+            exit 1
+          fi
+
+      # HACS expects manifest.json at the root of the ZIP, without a parent folder.
+      - name: Create ZIP archive
+        working-directory: custom_components/goodwe_modbus
+        run: zip -r "$GITHUB_WORKSPACE/goodwe_modbus.zip" . -x "*/__pycache__/*" "__pycache__/*" "*.pyc" "*.pyo"
+
+      - name: Attach ZIP to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: goodwe_modbus.zip
+          fail_on_unmatched_files: true

@@ -1,0 +1,69 @@
+name: Bug report / Hlášení chyby
+description: Report a connection, entity or data-validation problem. English and Czech are welcome.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This project is early and has not been tested on real hardware. Include the details below so the problem can be reproduced.
+        Projekt je v rané fázi a zatím nebyl ověřen na skutečném měniči. Hlášení můžete napsat i česky.
+  - type: input
+    id: versions
+    attributes:
+      label: Home Assistant and GoodWe Modbus versions / Verze
+      placeholder: "Home Assistant 2026.x; GoodWe Modbus 0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Inverter model, firmware and communication module / Měnič, firmware a modul
+      description: Include the exact model, inverter and ARM firmware, and WiFi/LAN kit model if known. Do not include your serial number.
+      placeholder: "GW10K-ET; firmware ...; ARM ...; LAN kit ..."
+    validations:
+      required: true
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: Protocol / Protokol
+      options:
+        - UDP (8899)
+        - Modbus TCP (502)
+        - Modbus TCP (custom port / vlastní port)
+    validations:
+      required: true
+  - type: textarea
+    id: configuration
+    attributes:
+      label: Configuration and options / Nastavení a možnosti
+      description: Include family, port, communication address, polling interval, validation strictness, rated/grid power overrides and grace period. Mention other integrations polling the same device; omit the host address.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened, and what did you expect? / Co se stalo a co očekáváte?
+      description: Include steps to reproduce. For data problems include sensor names, units, timestamps with time zone, values before/during/after, and any inverter or Home Assistant restart.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics download / Stažená diagnostika
+      description: "Attach the diagnostics JSON from Settings > Devices & services > GoodWe Modbus > three-dot menu > Download diagnostics (Nastavení > Zařízení a služby > Stáhnout diagnostiku). Host and serial are redacted; review the file and any logs before sharing. If unavailable, explain why."
+    validations:
+      required: true
+  - type: textarea
+    id: rejected_readings
+    attributes:
+      label: Rejected readings attributes / Atributy odmítnutých hodnot
+      description: "For data problems copy the diagnostic sensor's state and attributes from Developer tools > States: rejected_polls, by_reason, by_sensor, last_rejected_at, rebased_counters, recent. Include these even when its count is zero. For unrelated bugs enter not applicable."
+      render: yaml
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant debug logs / Odpovídající ladicí log
+      description: Enable custom_components.goodwe_modbus and goodwe debug logging, reproduce once, then disable it. Remove host addresses, serial numbers and other private details.
+      render: text

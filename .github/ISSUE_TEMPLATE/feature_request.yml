@@ -1,0 +1,16 @@
+name: Feature request / Návrh vylepšení
+description: Describe a use case or a missing sensor. English and Czech are welcome.
+title: "[Feature]: "
+body:
+  - type: textarea
+    id: use_case
+    attributes:
+      label: What would this help you do? / S čím by vám změna pomohla?
+      description: Describe the problem and the expected behavior. Version 0.1 focuses on read-only data and validation.
+    validations:
+      required: true
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Hardware and supporting information / Měnič a podklady
+      description: Include the model, firmware, protocol and any relevant public documentation. Do not include serial numbers or host addresses.

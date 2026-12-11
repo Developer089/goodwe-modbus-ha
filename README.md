@@ -1,5 +1,164 @@
+**English** | [Čeština](README.cs.md)
+
 # GoodWe Modbus for Home Assistant
 
-Local Home Assistant integration for GoodWe inverters with built-in protection of long-term statistics against invalid readings.
+Local, **read-only** integration for GoodWe inverters, with validation **before readings reach entity states, long-term statistics and the Energy dashboard**. Uses the `goodwe` library over **UDP 8899** or **Modbus TCP** (usually port **502**). No cloud or SEMS account is needed.
 
-> Work in progress.
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/)
+[![Integration](https://img.shields.io/badge/type-local__polling-brightgreen.svg)](https://www.home-assistant.io/integrations/goodwe/)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00.svg?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/developer089)
+
+> **Early development version — not yet tested on real hardware.** The families below describe library coverage, not verified compatibility with this integration. Reports with diagnostics are welcome. Requires **Home Assistant 2026.1 or newer**.
+
+This is a custom repository: add it by link using the steps below.
+
+## Why another GoodWe integration?
+
+A single bad reading can spoil months of energy statistics. If a lifetime counter briefly drops from 1,000 kWh to zero and returns, Home Assistant can interpret the drop as a meter reset and count the returning energy again. A huge upward spike can also enter the statistics before the next correct reading arrives.
+
+Existing projects have reports of [extreme energy values (#379)](https://github.com/mletenay/home-assistant-goodwe-inverter/issues/379), [several counters jumping in one poll (#441)](https://github.com/mletenay/home-assistant-goodwe-inverter/issues/441), [daily production resetting during the day (#328)](https://github.com/mletenay/home-assistant-goodwe-inverter/issues/328), and [corrupted runtime data with absurd PV power (#147)](https://github.com/marcelblijleven/goodwe/issues/147). These reports motivate the filter; they do not mean every installation has these problems.
+
+GoodWe Modbus keeps the last accepted value when a reading fails validation, checks how fast counters can rise, and rejects an entire poll when several readings look corrupt. Counter baselines survive a Home Assistant restart. The filter reduces known failure patterns; it cannot prove that every plausible reading is correct. See [data validation](docs/data-validation.md) for the rules and tradeoffs.
+
+## Supported families
+
+| Family selection | Inverter families covered by the library | Connection |
+|---|---|---|
+| `ET` | ET, EH, BT, BH; library-supported ESA/EHA variants | UDP 8899 or Modbus TCP, depending on module and firmware |
+| `ES` | ES, EM, BP | **UDP 8899 only**, legacy AA55 protocol |
+| `DT` | DT, MS, D-NS/NS, XS | UDP 8899 or Modbus TCP, depending on module and firmware |
+| `auto` | Detect the family during setup | Start with UDP unless your module requires TCP |
+
+You need the inverter's reachable local IP address or hostname and a compatible WiFi/LAN communication module. Direct serial/USB RS485 access is not provided. Available sensors depend on your model and firmware.
+
+## Installation
+
+### Home Assistant 2026.11 and newer — Marketplace
+
+The built-in [Marketplace](https://www.home-assistant.io/integrations/marketplace/) supports installing a custom integration from its repository link.
+
+1. Sign in as an administrator and open **Settings → Marketplace**. Accept the warning on your first visit.
+2. Select **Add from link** in the upper-right corner. Connect your GitHub account if prompted.
+3. Under **GitHub link**, enter `https://github.com/Developer089/goodwe-modbus-ha` and select **Add**. If a **Type** is requested, choose **Integration** and select **Add** again.
+4. Open **GoodWe Modbus** and select **Install**.
+5. **Restart Home Assistant.**
+6. Open **Settings → Devices & services → Add integration**, search for **GoodWe Modbus**, and enter your inverter's connection details.
+
+### Home Assistant 2026.1–2026.10 — HACS custom repository
+
+If HACS is not installed yet, follow the [official HACS installation guide](https://www.hacs.dev/docs/use/download/download/) first.
+
+1. Open **HACS** in Home Assistant.
+2. Open the top-right **⋮** menu and select **Custom repositories**.
+3. Enter `https://github.com/Developer089/goodwe-modbus-ha` as the repository URL.
+4. Choose **Integration** as the type/category and select **Add**.
+5. Find **GoodWe Modbus** in HACS, open its page and select **Download** (or **Download / Install**, depending on the HACS version). Confirm the version to download.
+6. **Restart Home Assistant.**
+7. Open **Settings → Devices & services → Add integration**, search for **GoodWe Modbus**, and complete setup.
+
+### Manual installation
+
+1. Copy `custom_components/goodwe_modbus` from this repository into your Home Assistant configuration directory, producing `/config/custom_components/goodwe_modbus/manifest.json`.
+2. Alternatively, create `/config/custom_components/goodwe_modbus/` and extract the release asset `goodwe_modbus.zip` **into that folder**; the archive contains `manifest.json` at its root.
+3. **Restart Home Assistant.**
+4. Add **GoodWe Modbus** under **Settings → Devices & services → Add integration**.
+
+Home Assistant installs the pinned `goodwe` dependency automatically. Manual installations need manual updates.
+
+## Configuration
+
+### Connection
+
+| Field | Default | Meaning |
+|---|---|---|
+| Host | Required | Local inverter IP address or hostname. Reserve its address in your router if possible. |
+| Protocol | `udp` | UDP or Modbus TCP. ES/EM/BP require UDP. |
+| Port | `8899` for UDP; `502` for TCP | UDP must use 8899. TCP may use another port, but not 8899: the library uses that port to select UDP. |
+| Family | `auto` | Automatic detection, or ET, ES or DT from the family table above. |
+| Communication address | `0` | Library default: 247 (`0xF7`) for ET/ES, 127 (`0x7F`) for DT. Override only if required by your installation. |
+
+Setup tests the connection and identifies the inverter by serial number. Switching the form from UDP to TCP while leaving port 8899 selects port 502. Add each inverter separately; the same serial cannot be added twice. Use **Reconfigure** on the integration entry to change connection details; the inverter identity must remain the same.
+
+### Options
+
+Open the integration's **Configure** dialog. Saving options reloads it and preserves stored counter baselines.
+
+| Option | Default | Range / effect |
+|---|---|---|
+| Polling interval | 10 s | 5–300 s. Longer intervals reduce traffic. |
+| Request timeout | 2 s | 1–10 s per library request. |
+| Retries | 3 | 0–10. |
+| Data validation | On | Disabling removes range, rate, monotonicity and whole-poll checks. |
+| Strictness | Normal | Relaxed, normal or strict. Start with normal. |
+| Midnight window | 30 min | 5–180 min on either side of local midnight for daily resets. |
+| Rated inverter power | 0 (automatic) | 0–200 kW. Override with the nameplate rating if detection is wrong. |
+| Maximum grid power | 0 (automatic) | 0–500 kW. Automatic: greater of four times rated power and 50 kW. |
+| Grace period | 300 s | 30–3600 s and at least twice the polling interval. Instantaneous sensors retain their last valid value during this time. |
+| Zero power when offline | Off | After the grace period, PV/AC/UPS power can show 0 instead of unavailable. Does not zero battery/grid power or energy counters. |
+
+Details and tuning examples: [Data validation](docs/data-validation.md).
+
+## Entities and Energy dashboard
+
+Depending on the inverter, sensors include PV strings, total PV power, battery charge/discharge and state of charge, grid import/export, load, per-phase readings, voltage, current, frequency, temperature, daily and lifetime energy, and operating hours. This version has no writable controls or services for changing inverter settings.
+
+Energy counters use `total_increasing`. Prefer appropriate **lifetime** import/export, generation or battery counters in the Energy dashboard. Select each energy flow once: selecting both daily and lifetime counters for the same flow, or the same flow from two integrations, double-counts energy. Entity IDs depend on your device name and entity registry.
+
+Apparent/reactive power, BMS details and raw diagnostic codes are disabled by default where applicable. Enable the entities you need on the device's entity page.
+
+Two diagnostic sensors explain data quality:
+
+- **Rejected readings**: rejection count, with `rejected_polls`, `by_reason`, `by_sensor`, `last_rejected_at`, `rebased_counters` and `recent` attributes. One bad poll can reject several readings; this is not a network-failure count.
+- **Last successful poll**: time of the last successful read; this does not mean every reading in that poll passed validation.
+
+The domain `goodwe_modbus` is separate from core/HACS `goodwe`. Both can be installed, but simultaneous polling may overload a module. Disable other polling while diagnosing connection problems. Existing entity IDs and Energy dashboard assignments are not migrated automatically.
+
+## How validation works
+
+- Missing values, known sentinels (such as `65535`/`0xFFFF`) and physically implausible readings are held back.
+- Lifetime counters are checked for decreases and excessive increases; suspicious rises need repeated confirmation. Confirmed persistent resets use an offset to keep the exposed lifetime total continuous.
+- Daily counters allow normal midnight resets and require confirmation for persistent resets during the day. Offline daily rollover is handled separately from lifetime totals.
+- Several hard rejections discard the whole poll. Last accepted values remain visible, subject to availability rules.
+- Instantaneous readings become unavailable after the grace period without a valid replacement. Established counters hold their last value; daily counters can still roll over at midnight.
+- Counter baselines load before the first poll after a Home Assistant restart.
+
+A plausible but consistently wrong value can pass, confirmed counter jumps can be accepted, and held measurements are stale. Read [the detailed rules](docs/data-validation.md) before changing strictness or power limits.
+
+## Troubleshooting
+
+- **Cannot connect:** check the host, transport, port, module and network access. ES/EM/BP require UDP 8899. Increase the polling interval and stop other pollers when testing unreliable connections.
+- **Integration missing after installation:** check `custom_components/goodwe_modbus`, restart Home Assistant and refresh the browser. Inspect logs for dependency or setup errors.
+- **Unknown counters at first setup:** counters without a stored baseline need consistent initial readings; allow several polls.
+- **Values freeze or become unavailable:** inspect **Rejected readings** and **Last successful poll** to distinguish filtering from communication loss. Counters holding steady during outages is intentional.
+- **Too many rejections:** check reasons, firmware, connection, detected rated power and grid limit before trying relaxed strictness. See [tuning](docs/data-validation.md#tuning).
+- **Repair notification:** unknown rated power asks for the nameplate rating; a rebased counter means a persistent raw reset was handled with an offset; frequent rejections call for checking diagnostics and the connection.
+- **Statistics were already wrong:** existing statistics are not rewritten. The owner's [StatisticsGuard](https://github.com/Developer089/StatisticsGuard) addresses repairs after bad data was recorded.
+
+Enable temporary debug logging in `configuration.yaml`:
+
+```yaml
+logger:
+  logs:
+    custom_components.goodwe_modbus: debug
+    goodwe: debug
+```
+
+To [report a bug](https://github.com/Developer089/goodwe-modbus-ha/issues/new/choose), include model, inverter/ARM firmware, module, UDP/TCP and port, integration/HA versions and timestamps. Download diagnostics via **Settings → Devices & services → GoodWe Modbus → ⋮ → Download diagnostics**. For data problems also copy the **Rejected readings** state and attributes from **Developer tools → States**. Diagnostics redact the host and serial; review logs and attachments for private information before posting.
+
+## Known limitations
+
+- No real-hardware verification yet; the filter is not a guarantee of correct statistics.
+- Incorrect register mappings cannot be fixed by plausibility checks. For example, [ESA export energy mapping (#482)](https://github.com/mletenay/home-assistant-goodwe-inverter/issues/482) may return the wrong measurement with a plausible value.
+- The [16-bit `active_power` overflow above 32.768 kW (#502)](https://github.com/mletenay/home-assistant-goodwe-inverter/issues/502) is not corrected. Prefer `meter_active_power_total` on large installations where available.
+- ES/EM/BP have no TCP support here.
+- No repair of old statistics, migration of other integrations' history or inverter settings writes.
+
+## Credits and license
+
+Protocol support comes from [`goodwe`](https://github.com/marcelblijleven/goodwe), created by Marcel Blijleven and maintained by mletenay and contributors. Inspiration: [Home Assistant core GoodWe](https://www.home-assistant.io/integrations/goodwe/), [mletenay's GoodWe integration](https://github.com/mletenay/home-assistant-goodwe-inverter), [ha-solarman's validation](https://github.com/davidrapan/ha-solarman), and the owner's [Deye Modbus](https://github.com/Developer089/deye-modbus-ha), [Growatt MOD/MID](https://github.com/Developer089/Growatt_Modbus_MID-MOD) and [StatisticsGuard](https://github.com/Developer089/StatisticsGuard). The linked issue reports helped define the validation cases.
+
+[MIT](LICENSE). Not affiliated with or endorsed by GoodWe.
+
+## Support
+
+Free and open source. If it helps you, you can [buy me a coffee](https://buymeacoffee.com/developer089) — entirely optional.
