@@ -11,7 +11,7 @@ GoodWe Modbus checks each reading before updating Home Assistant entities. A rej
 | Check | What happens |
 |---|---|
 | Missing or nonnumeric data | Numeric sensors retain their previous accepted value. NaN, infinity and booleans are not valid measurements. |
-| Sentinel values | Known error values such as `65535` (`0xFFFF`), their scaled forms, `32767`, negative energy and invalid state-of-charge values are rejected. Zero is **not** universally invalid: 0 W at night and 0 kWh after a daily reset can be correct. |
+| Sentinel values | Known error values such as `65535` (`0xFFFF`), their scaled forms, `32767`, negative energy and invalid state-of-charge values are rejected. Zero is **not** universally invalid: 0 W at night and 0 kWh after a daily reset can be correct. A missing or sentinel value is counted as a rejection only if the sensor had a valid value in the previous poll, so unused inputs that always report `-1` or `65535` (for example an unconnected PV string) do not inflate the rejection count. |
 | Physical range | Power depends on the inverter/grid limit; state of charge must be 0–100%, temperature −40–120 °C, voltage within the applicable range. Out-of-range values are never accepted merely because they repeat. |
 | Abrupt changes | Large temperature and state-of-charge steps need confirmation. Normal mode does not reject a real power swing just because it happened quickly. Strict mode adds a power-step check. |
 | Counter growth | A rise is compared with plausible energy over the elapsed time since the last accepted reading, with a rounding allowance. A suspicious rise waits for consistent repeated readings. |
@@ -58,7 +58,7 @@ Daily counters use the **Home Assistant local time zone**, including daylight-sa
 
 A lower daily value outside the normal window is initially held. If lower readings persist and rise plausibly for **300 seconds**, the integration may accept a genuine mid-day reset. This also handles a reset after the inverter was offline. Daily counters are therefore not permanently monotonic: they must support actual resets. Lifetime counters are preferable for the Energy dashboard when available.
 
-A persistent lower **lifetime** reading needs **one hour** of plausible, nondecreasing readings before rebasing. The integration adds an offset to continue from the last exposed total, records it in `rebased_counters`, and raises a repair notification. For example, an exposed total of 1,000 kWh can continue from 1,000 kWh after the inverter's raw counter has reset to 5 kWh. The offset is saved across restarts. A return to a much higher raw value is still subject to the rate/confirmation checks.
+A persistent lower **lifetime** reading needs **one hour** of plausible, nondecreasing readings before rebasing. The integration adds an offset to continue from the last exposed total, records it in `rebased_counters`, and raises a repair notification. For example, an exposed total of 1,000 kWh can continue from 1,000 kWh after the inverter's raw counter has reset to 5 kWh. The offset is saved across restarts, so the exposed lifetime value never decreases in Home Assistant, not even across a genuine reset. A return to a much higher raw value is still subject to the rate/confirmation checks.
 
 The 300-second daily confirmation, one-hour lifetime rebase, 0.5 kWh minimum allowance and two-rejection quarantine threshold are internal defaults, **not additional fields in the options dialog**.
 
@@ -66,9 +66,11 @@ The 300-second daily confirmation, one-hour lifetime rebase, 0.5 kWh minimum all
 
 Instantaneous readings hold their last valid value for the grace period (default **300 seconds**), then become unavailable. Repeated invalid readings do not refresh this timer. Counters with an accepted or stored baseline retain their value through outages; daily rollover remains a separate rule.
 
-The optional **Zero power when offline** setting makes PV/AC/UPS power read zero after the grace period instead of unavailable. This is an assumption suited to a sleeping inverter, not a measured zero. It does not zero grid/battery power or energy counters.
+The optional **Report 0 W when the inverter is offline** setting makes PV/AC/UPS power read zero after the grace period instead of unavailable. This is an assumption suited to a sleeping inverter, not a measured zero. It does not zero grid/battery power or energy counters.
 
 Counter values, accepted timestamps, offsets and rejection totals are stored locally and loaded **before the first refresh** after a Home Assistant restart. Instantaneous readings are not restored as fresh measurements. Candidate confirmations are not saved. Removing the integration entry removes its validator storage; there is no automatic baseline import from another GoodWe integration. A normal shutdown saves immediately; an abrupt power loss can lose recent changes not yet written by the delayed save.
+
+Setup requires an answer from the inverter. If it does not answer (for example a PV-only inverter asleep at night), Home Assistant keeps retrying the setup and loads the entry once the inverter wakes up; the stored counters are restored at that point. After a successful setup, a sleeping inverter is handled by the outage rules above and does not unload the entry.
 
 ## Reading the diagnostics
 
@@ -92,7 +94,7 @@ Reasons include `not_numeric`, `sentinel`, `out_of_range`, `spike`, `decrease`, 
 1. Keep validation enabled and use **normal** strictness initially.
 2. Inspect `recent` and `by_reason`. Compare timestamps with the inverter's display or another trustworthy reading. Distinguish stale values, transport errors and real counter resets.
 3. Check rated power against the nameplate. Set the override if the detected rating or fallback is wrong.
-4. If genuine import/export is being rejected, set **Maximum grid power** to a realistic limit for your installation. Grid flow can exceed inverter output when other loads or generators are present.
+4. If genuine import/export is being rejected, set **Grid connection limit** to a realistic limit for your installation. Grid flow can exceed inverter output when other loads or generators are present.
 5. If communication fails, verify firmware/module compatibility, stop competing pollers and increase the polling interval or timeout. Changing strictness does not fix a broken connection.
 6. Try **relaxed** only when legitimate readings are being rejected after the limits are corrected. Use **strict** when you can tolerate longer holds and have evidence normal mode is too permissive.
 7. Adjust the midnight window only for an observed reset-time mismatch; first verify Home Assistant's time zone and the inverter clock.
@@ -108,7 +110,7 @@ Filtr kontroluje data ještě před předáním entitám. Odmítnutou hodnotu na
 
 ### Co filtr odmítá
 
-Chybějící údaje, nečíselné hodnoty a známé chybové kódy, například `65535` (`0xFFFF`), se neberou jako měření. Kontrolují se i fyzikální rozsahy: nabití baterie musí být mezi 0 a 100 %, výkon odpovídat výkonu měniče nebo síťovému limitu. Nula sama o sobě není chyba — v noci může být správný výkon 0 W a po půlnoci denní energie 0 kWh.
+Chybějící údaje, nečíselné hodnoty a známé chybové kódy, například `65535` (`0xFFFF`), se neberou jako měření. Jako odmítnutí se započítají jen tehdy, když měl senzor v předchozím čtení platnou hodnotu; nepoužité vstupy trvale hlásící `-1` nebo `65535` (například nezapojený FV string) proto počet odmítnutí nezvyšují. Kontrolují se i fyzikální rozsahy: nabití baterie musí být mezi 0 a 100 %, výkon odpovídat výkonu měniče nebo síťovému limitu. Nula sama o sobě není chyba — v noci může být správný výkon 0 W a po půlnoci denní energie 0 kWh.
 
 Růst čítače se porovnává s energií, která mohla přibýt od poslední **přijaté** hodnoty. Podezřelý nárůst musí potvrdit několik dalších čtení. Pokud selžou alespoň dvě závažné kontroly v jednom čtení, odmítne se celé čtení. Samotné chybějící údaje a chybové kódy toto odmítnutí nespouštějí. Během odmítnutého čtení nepřibývají ani potvrzení kandidátních hodnot.
 
@@ -136,11 +138,11 @@ Denní čítače se řídí místním časovým pásmem Home Assistantu. Výchoz
 
 Nižší denní hodnota během dne se nejprve odmítá. Pokud nižší údaje přetrvají a rostou věrohodně alespoň **300 sekund**, lze pokles přijmout jako skutečný reset měniče. Denní čítače proto nejsou bezvýhradně rostoucí. Pro panel Energie upřednostněte celkové čítače, pokud je měnič nabízí.
 
-U celkového čítače musí nižší údaje přetrvat s věrohodným růstem **jednu hodinu**, než se použije posun. Výstup pak naváže na poslední zobrazený stav a neklesne. Posun se uloží do `rebased_counters` a zobrazí se upozornění v Opravách. Návrat původní vysoké hodnoty stále podléhá kontrole růstu a potvrzování.
+U celkového čítače musí nižší údaje přetrvat s věrohodným růstem **jednu hodinu**, než se použije posun. Výstup pak naváže na poslední zobrazený stav a v Home Assistantu nikdy neklesne, ani při skutečném resetu. Posun se uloží do `rebased_counters` a zobrazí se upozornění v Opravách. Návrat původní vysoké hodnoty stále podléhá kontrole růstu a potvrzování.
 
-Okamžité hodnoty se při chybách drží po dobu **300 sekund**, poté jsou nedostupné. Další chybná hodnota tuto dobu neprodlužuje. Čítače s platným základem si poslední stav ponechají; půlnoční přechod denních čítačů má samostatná pravidla. Volba **Nulový výkon při nedostupnosti** může po této době zobrazit 0 pro FV/AC/UPS, ale jde o předpoklad, nikoli změřenou nulu. Na výkon baterie, sítě ani čítače energie se nevztahuje.
+Okamžité hodnoty se při chybách drží po dobu **300 sekund**, poté jsou nedostupné. Další chybná hodnota tuto dobu neprodlužuje. Čítače s platným základem si poslední stav ponechají; půlnoční přechod denních čítačů má samostatná pravidla. Volba **Hlásit 0 W, když je střídač offline** může po této době zobrazit 0 pro FV/AC/UPS, ale jde o předpoklad, nikoli změřenou nulu. Na výkon baterie, sítě ani čítače energie se nevztahuje.
 
-Stavy čítačů, čas přijetí a posuny se ukládají a načítají před prvním čtením po restartu. Při odstranění záznamu integrace se její uložený základ smaže; automatický převod z jiné integrace není k dispozici. Běžné ukončení stav uloží, náhlý výpadek napájení ale může přijít před odloženým zápisem. Časy potvrzování resetů a mez pro odmítnutí celého čtení jsou vnitřní výchozí hodnoty, nikoli další položky formuláře.
+Stavy čítačů, čas přijetí a posuny se ukládají a načítají před prvním čtením po restartu. Při odstranění záznamu integrace se její uložený základ smaže; automatický převod z jiné integrace není k dispozici. Běžné ukončení stav uloží, náhlý výpadek napájení ale může přijít před odloženým zápisem. Nastavení integrace vyžaduje odpověď měniče: pokud neodpovídá (například měnič bez baterie v noci), Home Assistant nastavení opakuje a záznam načte, jakmile se měnič probudí; uložené čítače se obnoví právě tehdy. Časy potvrzování resetů a mez pro odmítnutí celého čtení jsou vnitřní výchozí hodnoty, nikoli další položky formuláře.
 
 ### Diagnostika a doporučený postup
 
@@ -159,11 +161,11 @@ Ve **Vývojářské nástroje → Stavy** najděte senzor **Odmítnuté hodnoty 
 1. Začněte se zapnutou kontrolou a **normální** přísností.
 2. Prohlédněte `recent` a porovnejte údaje i časy s displejem měniče nebo jiným spolehlivým zdrojem.
 3. Ověřte jmenovitý výkon podle štítku. Pokud je rozpoznán špatně, zadejte ho ručně.
-4. Při odmítání skutečného odběru či dodávky nastavte realistický **Maximální výkon sítě**. Ten může být vyšší než výkon měniče.
+4. Při odmítání skutečného odběru či dodávky nastavte realistický **Limit připojení k síti**. Ten může být vyšší než výkon měniče.
 5. U výpadků ověřte spojení a firmware, zastavte ostatní čtení a prodlužte interval nebo časový limit. Přísnost filtru spojení neopraví.
 6. Teprve pokud se i se správnými mezemi odmítají platné údaje, zkuste **mírnou** přísnost. Přísná může hodnoty držet déle.
 7. Okno kolem půlnoci upravujte podle skutečného času nulování, až po ověření časového pásma a hodin měniče.
-8. Doba podržení musí být alespoň dvojnásobkem intervalu čtení. Její prodloužení pouze déle zobrazuje stará data.
+8. Doba tolerance výpadku musí být alespoň dvojnásobkem intervalu čtení. Její prodloužení pouze déle zobrazuje stará data.
 
 **Vypnutí kontroly** ponechá zpracování chybějících údajů a chybových kódů, ale zruší kontrolu rozsahů, růstu, poklesů a celého čtení. Chybná hodnota pak může poškodit statistiky i uložený základ čítače. Nepoužívejte ho jako běžné řešení odmítaných hodnot.
 

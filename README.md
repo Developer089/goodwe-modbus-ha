@@ -88,13 +88,13 @@ Open the integration's **Configure** dialog. Saving options reloads it and prese
 | Polling interval | 10 s | 5–300 s. Longer intervals reduce traffic. |
 | Request timeout | 2 s | 1–10 s per library request. |
 | Retries | 3 | 0–10. |
-| Data validation | On | Disabling removes range, rate, monotonicity and whole-poll checks. |
-| Strictness | Normal | Relaxed, normal or strict. Start with normal. |
-| Midnight window | 30 min | 5–180 min on either side of local midnight for daily resets. |
-| Rated inverter power | 0 (automatic) | 0–200 kW. Override with the nameplate rating if detection is wrong. |
-| Maximum grid power | 0 (automatic) | 0–500 kW. Automatic: greater of four times rated power and 50 kW. |
-| Grace period | 300 s | 30–3600 s and at least twice the polling interval. Instantaneous sensors retain their last valid value during this time. |
-| Zero power when offline | Off | After the grace period, PV/AC/UPS power can show 0 instead of unavailable. Does not zero battery/grid power or energy counters. |
+| Filter invalid readings | On | Disabling removes range, rate, monotonicity and whole-poll checks. |
+| Filter strictness | Normal | Relaxed, normal or strict. Start with normal. |
+| Midnight window for daily resets | 30 min | 5–180 min on either side of local midnight for daily resets. |
+| Rated power | 0 (automatic) | 0–200 kW. Override with the nameplate rating if detection is wrong. |
+| Grid connection limit | 0 (automatic) | 0–500 kW. Automatic: greater of four times rated power and 50 kW. |
+| Grace period when offline | 300 s | 30–3600 s and at least twice the polling interval. Instantaneous sensors retain their last valid value during this time. |
+| Report 0 W when the inverter is offline | Off | After the grace period, PV/AC/UPS power can show 0 instead of unavailable. Does not zero battery/grid power or energy counters. |
 
 Details and tuning examples: [Data validation](docs/data-validation.md).
 
@@ -116,17 +116,19 @@ The domain `goodwe_modbus` is separate from core/HACS `goodwe`. Both can be inst
 ## How validation works
 
 - Missing values, known sentinels (such as `65535`/`0xFFFF`) and physically implausible readings are held back.
-- Lifetime counters are checked for decreases and excessive increases; suspicious rises need repeated confirmation. Confirmed persistent resets use an offset to keep the exposed lifetime total continuous.
-- Daily counters allow normal midnight resets and require confirmation for persistent resets during the day. Offline daily rollover is handled separately from lifetime totals.
+- Unused inputs that permanently report a no-data value (for example an unconnected PV string reporting `-1` or `65535`) are ignored silently. A missing or sentinel value counts as a rejection only when the same sensor had a valid value in the previous poll.
+- Lifetime counters are checked for decreases and excessive increases; suspicious rises need repeated confirmation. Confirmed persistent resets (inverter replaced or counter cleared) continue from an offset, so the exposed lifetime total never decreases in Home Assistant.
+- Daily counters allow normal midnight resets and require confirmation for persistent resets during the day. Offline daily rollover is handled separately from lifetime totals. If the inverter repeats yesterday's final daily value after waking up (equal or higher), it is held back until the value drops or local noon is reached.
 - Several hard rejections discard the whole poll. Last accepted values remain visible, subject to availability rules.
 - Instantaneous readings become unavailable after the grace period without a valid replacement. Established counters hold their last value; daily counters can still roll over at midnight.
-- Counter baselines load before the first poll after a Home Assistant restart.
+- Counter values, offsets and rejection totals are restored before the first poll after a Home Assistant restart.
 
 A plausible but consistently wrong value can pass, confirmed counter jumps can be accepted, and held measurements are stale. Read [the detailed rules](docs/data-validation.md) before changing strictness or power limits.
 
 ## Troubleshooting
 
 - **Cannot connect:** check the host, transport, port, module and network access. ES/EM/BP require UDP 8899. Increase the polling interval and stop other pollers when testing unreliable connections.
+- **"Retrying setup" at night:** setup needs an answer from the inverter. A PV-only inverter (without a battery) usually stops answering when there is no sun, so after a Home Assistant restart at night the entry keeps retrying and loads automatically in the morning. Stored counters are restored when it loads. Once loaded, a sleeping inverter does not unload the entry: counters keep their value and instantaneous sensors follow the grace period.
 - **Integration missing after installation:** check `custom_components/goodwe_modbus`, restart Home Assistant and refresh the browser. Inspect logs for dependency or setup errors.
 - **Unknown counters at first setup:** counters without a stored baseline need consistent initial readings; allow several polls.
 - **Values freeze or become unavailable:** inspect **Rejected readings** and **Last successful poll** to distinguish filtering from communication loss. Counters holding steady during outages is intentional.

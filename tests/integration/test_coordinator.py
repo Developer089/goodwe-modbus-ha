@@ -252,3 +252,34 @@ async def test_rated_power_fallback_creates_issue(
         "goodwe_modbus", f"rated_power_unknown_{mock_config_entry.entry_id}"
     )
     assert issue is not None
+
+
+async def test_options_change_reloads_entry(
+    hass: HomeAssistant, setup_integration: MockConfigEntry
+) -> None:
+    """Saving the options reloads the entry once and applies the new settings."""
+    entry = setup_integration
+    old_coordinator = entry.runtime_data.coordinator
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            "scan_interval": 30,
+            "timeout": 3,
+            "retries": 2,
+            "filter_enabled": True,
+            "strictness": "strict",
+            "midnight_window": 30,
+            "rated_power": 0,
+            "grid_max_power": 0,
+            "grace_period": 600,
+            "zero_power_when_offline": False,
+        },
+    )
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    coordinator = entry.runtime_data.coordinator
+    assert coordinator is not old_coordinator
+    assert coordinator.update_interval == timedelta(seconds=30)
+    assert coordinator.validator.config.grace_period_s == 600
+    assert str(coordinator.validator.config.strictness) == "strict"

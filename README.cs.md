@@ -88,13 +88,13 @@ U integrace otevřete **Konfigurovat / Configure**. Po uložení se integrace zn
 | Interval čtení | 10 s | 5–300 s. Delší interval snižuje zátěž komunikace. |
 | Časový limit požadavku | 2 s | 1–10 s na jednotlivý požadavek knihovny. |
 | Počet opakování | 3 | 0–10. |
-| Kontrola dat | Zapnuta | Vypnutím se zruší kontrola rozsahů, rychlosti růstu, poklesů čítačů i odmítání celého čtení. |
-| Přísnost | Normální | Mírná, normální nebo přísná. Začněte s normální. |
-| Okno kolem půlnoci | 30 min | 5–180 min před místní půlnocí a po ní pro nulování denních čítačů. |
-| Jmenovitý výkon měniče | 0 (automaticky) | 0–200 kW. Při nesprávném rozpoznání zadejte výkon ze štítku. |
-| Maximální výkon sítě | 0 (automaticky) | 0–500 kW. Automaticky vyšší z hodnot: čtyřnásobek výkonu měniče a 50 kW. |
-| Doba podržení hodnot | 300 s | 30–3600 s, nejméně dvojnásobek intervalu čtení. Po tuto dobu zůstávají okamžité údaje dostupné s poslední platnou hodnotou. |
-| Nulový výkon při nedostupnosti | Vypnuto | Po uplynutí doby podržení může výkon FV/AC/UPS ukazovat 0 místo nedostupnosti. Nemění výkon baterie či sítě ani čítače energie. |
+| Filtrovat neplatné hodnoty | Zapnuto | Vypnutím se zruší kontrola rozsahů, rychlosti růstu, poklesů čítačů i odmítání celého čtení. |
+| Přísnost filtru | Normální | Mírná, normální nebo přísná. Začněte s normální. |
+| Okno kolem půlnoci pro denní nulování | 30 min | 5–180 min před místní půlnocí a po ní pro nulování denních čítačů. |
+| Jmenovitý výkon | 0 (automaticky) | 0–200 kW. Při nesprávném rozpoznání zadejte výkon ze štítku. |
+| Limit připojení k síti | 0 (automaticky) | 0–500 kW. Automaticky vyšší z hodnot: čtyřnásobek výkonu měniče a 50 kW. |
+| Doba tolerance výpadku | 300 s | 30–3600 s, nejméně dvojnásobek intervalu čtení. Po tuto dobu zůstávají okamžité údaje dostupné s poslední platnou hodnotou. |
+| Hlásit 0 W, když je střídač offline | Vypnuto | Po uplynutí doby tolerance může výkon FV/AC/UPS ukazovat 0 místo nedostupnosti. Nemění výkon baterie či sítě ani čítače energie. |
 
 Podrobnosti a doporučený postup najdete v [návodu ke kontrole dat](docs/data-validation.md#česky).
 
@@ -116,17 +116,19 @@ Doména `goodwe_modbus` se liší od `goodwe` používané vestavěnou integrac�
 ## Jak funguje kontrola dat
 
 - Chybějící údaje, známé chybové hodnoty jako `65535`/`0xFFFF` a fyzikálně nepravděpodobné hodnoty se nepředají entitám.
-- U celkových čítačů se kontrolují poklesy a příliš rychlý růst. Podezřelý nárůst musí potvrdit další čtení. Při potvrzeném trvalém vynulování se použije posun, aby zobrazený celkový čítač navázal.
-- Denní čítače mohou začít od nuly kolem půlnoci. Trvající pokles během dne se přijme až po potvrzení. Půlnoční přechod při vypnutém měniči má vlastní pravidla.
+- Nepoužité vstupy, které trvale hlásí hodnotu „bez dat“ (například nezapojený FV string s `-1` nebo `65535`), se tiše ignorují. Chybějící nebo chybová hodnota se započítá jako odmítnutí jen tehdy, když měl stejný senzor v předchozím čtení platnou hodnotu.
+- U celkových čítačů se kontrolují poklesy a příliš rychlý růst. Podezřelý nárůst musí potvrdit další čtení. Při potvrzeném trvalém vynulování (výměna měniče nebo smazání čítače) se použije posun, takže zobrazený celkový čítač v Home Assistantu nikdy neklesne.
+- Denní čítače mohou začít od nuly kolem půlnoci. Trvající pokles během dne se přijme až po potvrzení. Půlnoční přechod při vypnutém měniči má vlastní pravidla. Pokud měnič po probuzení hlásí včerejší konečnou denní hodnotu (stejnou nebo vyšší), filtr ji podrží, dokud neklesne nebo nenastane místní poledne.
 - Více závažných chyb vede k odmítnutí celého čtení. Zůstanou poslední přijaté hodnoty podle pravidel dostupnosti.
 - Okamžité údaje se po uplynutí doby podržení bez nové platné hodnoty stanou nedostupnými. Čítače si poslední stav ponechají; denní čítače přesto mohou přejít na nový den.
-- Uložené stavy čítačů se načtou před prvním čtením po restartu Home Assistantu.
+- Stavy čítačů, posuny a počty odmítnutí se po restartu Home Assistantu obnoví ještě před prvním čtením.
 
 Opakovaná chybná hodnota, která působí věrohodně, může projít. Potvrzený skok čítače se může přijmout a podržené hodnoty nejsou aktuálním měřením. Před změnou přísnosti nebo výkonových mezí si přečtěte [podrobná pravidla a ladění](docs/data-validation.md#česky).
 
 ## Řešení potíží
 
 - **Nelze se připojit:** zkontrolujte adresu, protokol, port, modul a dostupnost z Home Assistantu. ES/EM/BP vyžadují UDP 8899. U nestabilního spojení prodlužte interval a při zkoušení vypněte ostatní čtení měniče.
+- **V noci se zobrazuje „Opakování nastavení“ (Retrying setup):** nastavení potřebuje odpověď měniče. Měnič bez baterie obvykle bez slunce přestane odpovídat, takže po restartu Home Assistantu v noci se záznam opakovaně pokouší o připojení a ráno se načte sám. Uložené čítače se při načtení obnoví. Jakmile je integrace načtená, uspaný měnič ji neodpojí: čítače si drží hodnotu a okamžité údaje se řídí dobou tolerance výpadku.
 - **Integraci nelze najít:** ověřte umístění `custom_components/goodwe_modbus`, restartujte Home Assistant a obnovte stránku prohlížeče. V logu hledejte chybu instalace knihovny nebo načtení integrace.
 - **Čítače po prvním spuštění nemají hodnotu:** bez uloženého stavu potřebují několik konzistentních čtení.
 - **Hodnoty se nemění nebo jsou nedostupné:** podle senzorů **Odmítnuté hodnoty** a **Poslední úspěšné čtení** zjistíte, zda zasahuje filtr, nebo vypadlo spojení. Neměnný čítač během výpadku je záměr.

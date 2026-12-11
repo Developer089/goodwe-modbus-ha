@@ -13,7 +13,7 @@ from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
-    OptionsFlow,
+    OptionsFlowWithReload,
 )
 from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import callback
@@ -294,8 +294,11 @@ def normalize_options(user_input: dict[str, Any]) -> tuple[dict[str, Any], str |
     return options, None
 
 
-class GoodWeModbusOptionsFlow(OptionsFlow):
-    """Options: polling, communication and validation settings."""
+class GoodWeModbusOptionsFlow(OptionsFlowWithReload):
+    """Options: polling, communication and validation settings.
+
+    Saving the options reloads the entry, so every setting applies immediately.
+    """
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
