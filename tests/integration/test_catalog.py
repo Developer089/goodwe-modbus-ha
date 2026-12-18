@@ -125,7 +125,7 @@ def test_manifest() -> None:
     assert manifest["requirements"] == ["goodwe>=0.4.10"]
     assert manifest["config_flow"] is True
     assert manifest["iot_class"] == "local_polling"
-    assert manifest["version"] == "0.2.3"
+    assert manifest["version"] == "0.2.4"
     keys = list(manifest)
     assert keys[:2] == ["domain", "name"]
     assert keys[2:] == sorted(keys[2:])

@@ -43,6 +43,11 @@ _LOGGER = logging.getLogger(__name__)
 CONTROL_REFRESH_INTERVAL: Final = timedelta(minutes=5)
 # The classic integration polls the fast-charging switch every 30 s while it is on.
 FAST_CHARGING_REFRESH_INTERVAL: Final = timedelta(seconds=30)
+# The inverter applies some settings (the work mode) a moment after the write
+# is acknowledged: a different value read back is re-read before it counts as
+# a mismatch.
+READBACK_ATTEMPTS: Final = 4
+READBACK_DELAY_S: Final = 2.0
 REFRESH_TICK: Final = timedelta(seconds=30)
 
 # Exceptions raised by the library for unsupported settings or bad answers.
@@ -166,18 +171,23 @@ class GoodWeControlEntity(Entity):
                     translation_key="write_failed",
                     translation_placeholders={"entity": self._key, "error": str(err)},
                 ) from err
-            try:
-                await self._async_read()
-            except READ_ERRORS as err:
-                self.async_write_ha_state()
-                raise HomeAssistantError(
-                    translation_domain=DOMAIN,
-                    translation_key="readback_failed",
-                    translation_placeholders={"entity": self._key, "error": str(err)},
-                ) from err
+            for attempt in range(READBACK_ATTEMPTS):
+                if attempt:
+                    await asyncio.sleep(READBACK_DELAY_S)
+                try:
+                    await self._async_read()
+                except READ_ERRORS as err:
+                    self.async_write_ha_state()
+                    raise HomeAssistantError(
+                        translation_domain=DOMAIN,
+                        translation_key="readback_failed",
+                        translation_placeholders={"entity": self._key, "error": str(err)},
+                    ) from err
+                actual = read_back()
+                if actual == requested:
+                    break
             self._last_refresh = dt_util.utcnow()
             self.async_write_ha_state()
-            actual = read_back()
             if actual != requested:
                 raise HomeAssistantError(
                     translation_domain=DOMAIN,

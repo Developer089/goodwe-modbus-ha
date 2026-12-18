@@ -65,6 +65,7 @@ class FakeSettings:
         self.writes: list[tuple[str, Any]] = []
         self.ignore_writes = False
         self.fail = False
+        self.mode_lag = 0  # reads of the old work mode after a mode write
 
     def install(self, inverter: goodwe.Inverter) -> None:
         inverter.read_setting = AsyncMock(side_effect=self.read_setting)
@@ -124,12 +125,16 @@ class FakeSettings:
     async def get_mode(self) -> OperationMode:
         if self.fail:
             raise InverterError("timeout")
+        if self.mode_lag:
+            self.mode_lag -= 1
+            return self._old_mode
         return self.mode
 
     async def set_mode(self, mode: OperationMode, power: int = 100, soc: int = 100) -> None:
         if self.fail:
             raise InverterError("timeout")
         self.writes.append(("operation_mode", (mode, power, soc)))
+        self._old_mode = self.mode
         if not self.ignore_writes:
             self.mode = mode
             if mode in (OperationMode.ECO_CHARGE, OperationMode.ECO_DISCHARGE):
@@ -573,3 +578,17 @@ async def test_eco_option_restored_when_inverter_reports_eco(
     await hass.async_block_till_done()
     assert hass.states.get("select.goodwe_operation_mode").state == "eco_charge"
     assert settings.writes == []
+
+
+async def test_mode_applied_with_delay(
+    hass: HomeAssistant, controls_entry: MockConfigEntry, settings: FakeSettings
+) -> None:
+    """The inverter reports the old work mode for a moment: re-read, no error."""
+    settings.mode = OperationMode.ECO
+    settings.mode_lag = 2
+    select = _eid(hass, "select", "operation_mode")
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": select, "option": "general"}, blocking=True
+    )
+    assert hass.states.get(select).state == "general"
+    assert len(settings.writes) == 1

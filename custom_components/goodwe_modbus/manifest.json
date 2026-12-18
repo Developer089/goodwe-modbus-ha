@@ -9,5 +9,5 @@
   "issue_tracker": "https://github.com/Developer089/goodwe-modbus-ha/issues",
   "loggers": ["goodwe"],
   "requirements": ["goodwe>=0.4.10"],
-  "version": "0.2.3"
+  "version": "0.2.4"
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.4 — 2026-12-18
+
+- A written setting that the inverter still reports with its old value is read again (up to 4 times, 2 s apart) before the write counts as a mismatch. A GW10K-ET applies a new work mode a moment after acknowledging the write, so switching to general mode reported a false read-back error.
+- Compatibility mode keeps the library unit (an empty string) on power factors, as the classic integration did, so their statistics continue without a "units changed" issue.
+
 ## 0.2.3 — 2026-12-18
 
 - Meter apparent power may be negative: GoodWe meters sign it with the direction of the flow. Before, every such reading was rejected and the sensors stayed unavailable.
