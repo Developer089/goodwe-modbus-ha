@@ -80,7 +80,9 @@ CFG = ValidationConfig()  # P = 10 kW, G = 50 kW, normal
         (info("vgrid", "V", "AC"), 0, 270, None),
         (info("vload", "V", None), 0, 270, None),
         (info("vline1", "V", "AC"), 0, 480, None),
-        (info("bus_voltage", "V", None), 0, 500, None),
+        (info("bus_voltage", "V", None), 0, 1000, None),  # DC bus of a GW10K-ET reads ~790 V
+        (info("nbus_voltage", "V", None), 0, 1000, None),
+        (info("meter_apparent_power_total", "VA", "GRID"), -50_000, 50_000, None),  # signed by the meter
         (info("ibattery1", "A", "BAT"), -375, 375, None),
         (info("ipv1", "A", "PV"), -50, 50, None),
         (info("igrid", "A", "AC"), -75, 75, None),

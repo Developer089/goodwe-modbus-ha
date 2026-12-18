@@ -125,7 +125,7 @@ def test_manifest() -> None:
     assert manifest["requirements"] == ["goodwe>=0.4.10"]
     assert manifest["config_flow"] is True
     assert manifest["iot_class"] == "local_polling"
-    assert manifest["version"] == "0.2.2"
+    assert manifest["version"] == "0.2.3"
     keys = list(manifest)
     assert keys[:2] == ["domain", "name"]
     assert keys[2:] == sorted(keys[2:])
@@ -166,6 +166,9 @@ def test_legacy_compat_matches_classic_integration() -> None:
     assert "pv1_mode" in legacy
     assert desc("pv1_mode").state_class is SensorStateClass.MEASUREMENT
     assert desc("pv1_mode").entity_registry_enabled_default
+    # ... with the library unit, as stored in their statistics metadata.
+    assert desc("pv1_mode").native_unit_of_measurement == infos["pv1_mode"].unit
+    assert desc("pv1_mode_label").native_unit_of_measurement is None
     for key in ("pv1_mode_label", "errors", "timestamp", "diagnose_result_label"):
         assert key not in legacy, key
         assert desc(key).state_class is None, key
@@ -189,4 +192,6 @@ def test_legacy_compat_keeps_validation_class(family: type[goodwe.Inverter]) -> 
         assert desc.sensor_class is spec.sensor_class
         assert desc.name
         if spec.sensor_class is SensorClass.OTHER:
-            assert desc.native_unit_of_measurement is None
+            # Numeric codes keep the library unit like the classic integration.
+            expected = info.unit if info.key in legacy else None
+            assert desc.native_unit_of_measurement == expected, info.key

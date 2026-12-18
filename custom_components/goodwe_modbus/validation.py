@@ -469,9 +469,9 @@ def build_spec(
         # grid connection, not by the inverter (the library marks it AC).
         limit_kind = "GRID" if _CONSUMPTION_KEYS.match(info.key) else kind
         limit = kind_limit_w(limit_kind, config) * scale
+        # Apparent power is signed by GoodWe meters (direction of the flow), so
+        # VA uses the same symmetric bound as active power.
         min_value = -50 * scale if kind == "PV" else -limit
-        if unit == "VA":
-            min_value = 0  # apparent power is never negative
         max_value = limit
         if Strictness(config.strictness) is Strictness.STRICT:
             step = limit
@@ -485,8 +485,11 @@ def build_spec(
             max_value, gaps = AC_LINE_MAX, AC_LINE_GAPS
         elif "cell_voltage" in info.key:
             max_value = 5.0  # one lithium cell
+        elif kind in ("PV", "BAT", "BMS") or "bus_voltage" in info.key:
+            # The DC bus of a three-phase inverter runs at 700-850 V.
+            max_value = 1000
         else:
-            max_value = 1000 if kind in ("PV", "BAT", "BMS") else 500
+            max_value = 500
     elif cls is SensorClass.CURRENT:
         rated = config.rated_power_w
         if unit == "mA":

@@ -378,10 +378,11 @@ def _legacy_description(
     """Build a description that matches the classic goodwe integration."""
     if cls == SensorClass.OTHER:
         device_class = SensorDeviceClass.TIMESTAMP if info.key == "timestamp" else None
-        state_class = (
-            SensorStateClass.MEASUREMENT if info.key in legacy_measurements else None
-        )
-        unit = None
+        measured = info.key in legacy_measurements
+        state_class = SensorStateClass.MEASUREMENT if measured else None
+        # The classic integration kept the library unit (usually "") on numeric
+        # codes; the statistics metadata stores it, so it must stay the same.
+        unit = info.unit if measured else None
     else:
         device_class, state_class, unit = _numeric_description(info, cls)
         if cls == SensorClass.HOURS_TOTAL:

@@ -61,7 +61,7 @@ hacs.json, README.md, README.cs.md, info.md, LICENSE (MIT), .github/workflows/{v
   "iot_class": "local_polling",
   "loggers": ["goodwe"],
   "requirements": ["goodwe>=0.4.10"],
-  "version": "0.2.2"
+  "version": "0.2.3"
 }
 ```
 

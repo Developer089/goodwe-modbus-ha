@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.3 — 2026-12-18
+
+- Meter apparent power may be negative: GoodWe meters sign it with the direction of the flow. Before, every such reading was rejected and the sensors stayed unavailable.
+- The DC bus voltage may reach 1000 V (a GW10K-ET runs at about 790 V); before, it was limited to 500 V and rejected.
+- Compatibility mode keeps the library unit (usually an empty string) on numeric status codes, as the classic integration did, so their long-term statistics continue without a "units changed" issue.
+
 ## 0.2.2 — 2026-12-18
 
 - Operation mode keeps a selected eco charge or eco discharge option while the inverter reads it back as plain eco (eco mode power 0, which automations set to pause charging), and restores it after a restart, as the classic integration kept it. Before, such a write raised a read-back error and the option changed to eco, so automations with the condition "selected option is eco charge" stopped matching.
