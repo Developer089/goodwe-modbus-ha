@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 — 2026-12-18
 
 - Inverter controls accept off-step values like the classic integration: the range is checked and the integer part is written (automations that set eco mode power to 0.1 to stop charging work again). Before, such a value was refused.
 
