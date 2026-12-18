@@ -11,6 +11,7 @@ import voluptuous as vol
 
 from homeassistant.config_entries import (
     ConfigEntry,
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlowWithReload,
@@ -19,14 +20,18 @@ from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
+from .legacy import LEGACY_DOMAIN
+
 from .const import (
     CONF_COMM_ADDR,
+    CONF_CONTROLS_ENABLED,
     CONF_DETECTED_FAMILY,
     CONF_FAMILY,
     CONF_FILTER_ENABLED,
     CONF_GRACE_PERIOD,
     CONF_GRID_MAX_POWER,
     CONF_LEGACY_COMPAT,
+    CONF_LEGACY_ENTRY_ID,
     CONF_MIDNIGHT_WINDOW,
     CONF_PROTOCOL,
     CONF_RATED_POWER,
@@ -36,6 +41,7 @@ from .const import (
     CONF_TIMEOUT,
     CONF_ZERO_POWER_WHEN_OFFLINE,
     DEFAULT_COMM_ADDR,
+    DEFAULT_CONTROLS_ENABLED,
     DEFAULT_FILTER_ENABLED,
     DEFAULT_GRACE_PERIOD,
     DEFAULT_GRID_MAX_POWER,
@@ -155,11 +161,18 @@ def detected_family(inverter: goodwe.Inverter) -> str:
     return type(inverter).__name__
 
 
+CONF_TAKE_OVER = "take_over"
+
+
 class GoodWeModbusConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for GoodWe Modbus."""
 
     VERSION = 1
     MINOR_VERSION = 1
+
+    _data: dict[str, Any]
+    _title: str
+    _legacy_entry: ConfigEntry | None = None
 
     @staticmethod
     @callback
@@ -201,11 +214,62 @@ class GoodWeModbusConfigFlow(ConfigFlow, domain=DOMAIN):
                         CONF_PROTOCOL: data[CONF_PROTOCOL],
                     }
                 )
-                return self.async_create_entry(
-                    title=f"GoodWe {inverter.model_name}", data=data
-                )
+                self._data = data
+                self._title = f"GoodWe {inverter.model_name}"
+                self._legacy_entry = self._classic_entry(str(inverter.serial_number))
+                if self._legacy_entry is not None:
+                    return await self.async_step_legacy()
+                return self.async_create_entry(title=self._title, data=data)
         return self.async_show_form(
             step_id="user", data_schema=connection_schema(defaults), errors=errors
+        )
+
+    def _classic_entry(self, serial: str) -> ConfigEntry | None:
+        """Return the classic goodwe entry of the same inverter, if any."""
+        return next(
+            (
+                entry
+                for entry in self.hass.config_entries.async_entries(LEGACY_DOMAIN)
+                if entry.unique_id == serial
+            ),
+            None,
+        )
+
+    async def async_step_legacy(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Offer to take over the entities of the classic GoodWe integration."""
+        legacy_entry = self._legacy_entry
+        assert legacy_entry is not None
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            take_over = bool(user_input[CONF_TAKE_OVER])
+            if take_over and legacy_entry.state is ConfigEntryState.LOADED:
+                errors["base"] = "legacy_entry_loaded"
+            else:
+                data = dict(self._data)
+                if take_over:
+                    data[CONF_LEGACY_ENTRY_ID] = legacy_entry.entry_id
+                return self.async_create_entry(
+                    title=self._title,
+                    data=data,
+                    options={
+                        CONF_LEGACY_COMPAT: take_over,
+                        CONF_CONTROLS_ENABLED: bool(user_input[CONF_CONTROLS_ENABLED]),
+                    },
+                )
+        return self.async_show_form(
+            step_id="legacy",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_TAKE_OVER, default=True): selector.BooleanSelector(),
+                    vol.Required(
+                        CONF_CONTROLS_ENABLED, default=True
+                    ): selector.BooleanSelector(),
+                }
+            ),
+            description_placeholders={"title": legacy_entry.title},
+            errors=errors,
         )
 
     async def async_step_reconfigure(
@@ -277,6 +341,10 @@ def options_schema(options: dict[str, Any]) -> vol.Schema:
                 CONF_LEGACY_COMPAT,
                 default=opt(CONF_LEGACY_COMPAT, DEFAULT_LEGACY_COMPAT),
             ): selector.BooleanSelector(),
+            vol.Required(
+                CONF_CONTROLS_ENABLED,
+                default=opt(CONF_CONTROLS_ENABLED, DEFAULT_CONTROLS_ENABLED),
+            ): selector.BooleanSelector(),
         }
     )
 
@@ -295,6 +363,7 @@ def normalize_options(user_input: dict[str, Any]) -> tuple[dict[str, Any], str |
         CONF_GRACE_PERIOD: int(user_input[CONF_GRACE_PERIOD]),
         CONF_ZERO_POWER_WHEN_OFFLINE: bool(user_input[CONF_ZERO_POWER_WHEN_OFFLINE]),
         CONF_LEGACY_COMPAT: bool(user_input[CONF_LEGACY_COMPAT]),
+        CONF_CONTROLS_ENABLED: bool(user_input[CONF_CONTROLS_ENABLED]),
     }
     if options[CONF_GRACE_PERIOD] < 2 * options[CONF_SCAN_INTERVAL]:
         return options, "grace_too_short"

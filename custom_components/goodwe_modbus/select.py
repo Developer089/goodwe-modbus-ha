@@ -1,0 +1,175 @@
+"""Select controls: operation mode and EMS mode (as in the classic integration)."""
+
+from __future__ import annotations
+
+import logging
+
+from goodwe import OperationMode
+from goodwe.inverter import EMSMode
+
+from homeassistant.components.select import SelectEntity, SelectEntityDescription
+from homeassistant.const import EntityCategory
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from .controls import READ_ERRORS, GoodWeControlEntity, GoodWeControls
+from .coordinator import GoodWeModbusConfigEntry
+
+_LOGGER = logging.getLogger(__name__)
+
+PARALLEL_UPDATES = 1
+
+MODE_TO_OPTION: dict[OperationMode, str] = {
+    OperationMode.GENERAL: "general",
+    OperationMode.OFF_GRID: "off_grid",
+    OperationMode.BACKUP: "backup",
+    OperationMode.ECO: "eco",
+    OperationMode.PEAK_SHAVING: "peak_shaving",
+    OperationMode.SELF_USE: "self_use",
+    OperationMode.ECO_CHARGE: "eco_charge",
+    OperationMode.ECO_DISCHARGE: "eco_discharge",
+}
+OPTION_TO_MODE: dict[str, OperationMode] = {v: k for k, v in MODE_TO_OPTION.items()}
+ECO_MODES = (OperationMode.ECO_CHARGE, OperationMode.ECO_DISCHARGE)
+
+EMS_OPTIONS: dict[str, EMSMode] = {mode.name.lower(): mode for mode in EMSMode}
+
+OPERATION_MODE = SelectEntityDescription(
+    key="operation_mode",
+    translation_key="operation_mode",
+    entity_category=EntityCategory.CONFIG,
+)
+EMS_MODE = SelectEntityDescription(
+    key="ems_mode",
+    translation_key="ems_mode",
+    entity_category=EntityCategory.CONFIG,
+    options=list(EMS_OPTIONS),
+)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: GoodWeModbusConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up the selects the inverter supports (reads only)."""
+    runtime = entry.runtime_data
+    controls = runtime.controls
+    if controls is None:
+        return
+    inverter = runtime.inverter
+    entities: list[SelectEntity] = []
+
+    try:
+        supported = await inverter.get_operation_modes(True)
+        active = await inverter.get_operation_mode()
+    except READ_ERRORS:
+        _LOGGER.debug("Operation mode is not supported", exc_info=True)
+    else:
+        current = MODE_TO_OPTION.get(active) if active is not None else None
+        if current is None:
+            _LOGGER.warning(
+                "Active operation mode %s is unknown; the operation mode select is not created",
+                active,
+            )
+        else:
+            select = GoodWeOperationModeSelect(
+                controls,
+                entry,
+                runtime.serial,
+                [opt for mode, opt in MODE_TO_OPTION.items() if mode in supported],
+                current,
+                runtime.legacy,
+            )
+            controls.operation_mode_entity = select
+            entities.append(select)
+
+    try:
+        ems = await inverter.get_ems_mode()
+    except READ_ERRORS:
+        _LOGGER.debug("EMS mode is not supported", exc_info=True)
+    else:
+        entities.append(
+            GoodWeEmsModeSelect(
+                controls,
+                entry,
+                runtime.serial,
+                ems.name.lower() if ems is not None else None,
+                runtime.legacy,
+            )
+        )
+    async_add_entities(entities)
+
+
+class GoodWeOperationModeSelect(GoodWeControlEntity, SelectEntity):
+    """Inverter operation mode, including the emulated eco charge/discharge modes."""
+
+    def __init__(
+        self,
+        controls: GoodWeControls,
+        entry: GoodWeModbusConfigEntry,
+        serial: str,
+        options: list[str],
+        current: str,
+        legacy: bool,
+    ) -> None:
+        """Initialize with the mode read at setup."""
+        super().__init__(controls, entry, serial, OPERATION_MODE.key, legacy)
+        self.entity_description = OPERATION_MODE
+        self._attr_options = options
+        self._attr_current_option = current
+
+    async def _async_read(self) -> None:
+        mode = await self._controls.inverter.get_operation_mode()
+        option = MODE_TO_OPTION.get(mode) if mode is not None else None
+        self._attr_current_option = option if option in self.options else None
+
+    async def async_select_option(self, option: str) -> None:
+        """Switch the operation mode with the stored eco-mode parameters."""
+        await self._async_set_mode(OPTION_TO_MODE[option], option)
+
+    async def _async_set_mode(self, mode: OperationMode, option: str) -> None:
+        controls = self._controls
+        power, soc = controls.eco_mode_power, controls.eco_mode_soc
+        _LOGGER.debug("Setting operation mode %s, eco power %d, eco SoC %d", option, power, soc)
+        await self._async_write(
+            lambda: controls.inverter.set_operation_mode(mode, power, soc),
+            option,
+            lambda: self._attr_current_option,
+        )
+
+    async def async_apply_eco_parameters(self) -> None:
+        """Re-apply an active eco charge/discharge mode after its parameters changed."""
+        option = self._attr_current_option
+        if option is None or OPTION_TO_MODE[option] not in ECO_MODES:
+            return
+        await self._async_set_mode(OPTION_TO_MODE[option], option)
+
+
+class GoodWeEmsModeSelect(GoodWeControlEntity, SelectEntity):
+    """EMS mode."""
+
+    def __init__(
+        self,
+        controls: GoodWeControls,
+        entry: GoodWeModbusConfigEntry,
+        serial: str,
+        current: str | None,
+        legacy: bool,
+    ) -> None:
+        """Initialize with the mode read at setup."""
+        super().__init__(controls, entry, serial, EMS_MODE.key, legacy)
+        self.entity_description = EMS_MODE
+        self._attr_current_option = current
+
+    async def _async_read(self) -> None:
+        mode = await self._controls.inverter.get_ems_mode()
+        self._attr_current_option = mode.name.lower() if mode is not None else None
+
+    async def async_select_option(self, option: str) -> None:
+        """Set the EMS mode."""
+        mode = EMS_OPTIONS[option]
+        inverter = self._controls.inverter
+        await self._async_write(
+            lambda: inverter.set_ems_mode(mode), option, lambda: self._attr_current_option
+        )

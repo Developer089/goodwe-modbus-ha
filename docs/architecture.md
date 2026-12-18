@@ -516,6 +516,11 @@ Errors/aborts in `strings.json`: `cannot_connect`, `es_requires_udp`, `udp_port_
 | `grace_period` | number s | 300 | 30–3600; must be ≥ 2 × scan_interval (error `grace_too_short`) |
 | `zero_power_when_offline` | boolean | false | — |
 | `legacy_compat` | boolean | false | — |
+| `controls_enabled` | boolean | false | — |
+
+With `controls_enabled` the entry also loads the `button`, `number`, `select` and `switch` platforms (`controls.py`, ET family only; entities exist only for settings the inverter answers at setup). Control entities are not coordinator entities: they read their setting once at setup, re-read it every 5 minutes (fast charging every 30 s while on) under a shared lock, and keep the last value on read errors. A write validates range and step (`ServiceValidationError value_out_of_range`), writes under the lock, reads the setting back and writes that value to the state; errors raise `HomeAssistantError` `write_failed`, `readback_failed` or `readback_mismatch`. Nothing is written during setup, reload or restore.
+
+Step `legacy` of the config flow appears when an entry of the classic `goodwe` domain has the same unique_id (serial). Fields `take_over` (default true) and `controls_enabled` (default true). Taking over requires the classic entry not to be loaded (error `legacy_entry_loaded`), stores `data["legacy_entry_id"]` and sets `legacy_compat`. `legacy.py` then, on every setup, moves registry entries of the classic platform whose key this entry provides (`async_update_entity_platform`, which keeps registry id and entity_id) and the classic device (new identifiers `(goodwe_modbus, serial)`), and records them in `data["legacy_taken_over"]`. `async_remove_entry` gives them back.
 
 Changing options reloads the entry. The validator state survives because it is in the Store.
 

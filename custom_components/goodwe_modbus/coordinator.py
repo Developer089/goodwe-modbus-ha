@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import goodwe
 
@@ -47,6 +47,9 @@ from .validation import (
     resolve_rated_power,
 )
 
+if TYPE_CHECKING:
+    from .controls import GoodWeControls
+
 _LOGGER = logging.getLogger(__name__)
 
 type GoodWeModbusConfigEntry = ConfigEntry[GoodWeModbusRuntimeData]
@@ -58,6 +61,10 @@ class GoodWeModbusRuntimeData:
 
     coordinator: GoodWeModbusCoordinator
     inverter: goodwe.Inverter
+    serial: str = ""
+    legacy: bool = False
+    controls: GoodWeControls | None = None
+    platforms: list[Any] = field(default_factory=list)
 
 
 def build_validation_config(

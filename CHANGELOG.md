@@ -14,6 +14,8 @@
 - New rejection reason `inconsistent`.
 - A simulated GW10K-ET that produces real register frames decoded by the goodwe library: a full realistic day yields no false rejection, and fuzz tests with shifted, swapped, random and stale bytes check that no corrupted value reaches the published state or the counters.
 - New option "Compatibility with the classic GoodWe integration" for migrations: sensor names, icons, entity categories and state classes follow the classic `goodwe` integration (operating hours and status codes stay measurements), so entities renamed to the old entity IDs keep their history and long-term statistics without "state class" or "mean type changed" issues. Validation is unchanged.
+- Optional inverter controls (option "Inverter controls", off by default) with the numbers, selects, switches and buttons of the classic integration: same ranges, steps, options and library calls, so the same registers are written with the same encoding. Settings are written only on an explicit change, validated first, read back afterwards (the entity shows the value read back) and errors are reported to the caller. Nothing is written on setup, reload or restore.
+- Takeover of the classic `goodwe` integration's entities: when it is set up for the same inverter, the config flow offers to move its entity registry entries and device to this integration, keeping entity IDs, registry IDs (used by device automations), history and statistics. Removing this integration gives them back.
 
 ## 0.1.0 — 2026-12-11
 

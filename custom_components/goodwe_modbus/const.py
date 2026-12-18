@@ -8,6 +8,12 @@ from homeassistant.const import Platform
 
 DOMAIN: Final = "goodwe_modbus"
 PLATFORMS: Final = [Platform.SENSOR]
+CONTROL_PLATFORMS: Final = [
+    Platform.BUTTON,
+    Platform.NUMBER,
+    Platform.SELECT,
+    Platform.SWITCH,
+]
 
 MANUFACTURER: Final = "GoodWe"
 
@@ -27,6 +33,11 @@ CONF_GRACE_PERIOD: Final = "grace_period"  # seconds
 CONF_ZERO_POWER_WHEN_OFFLINE: Final = "zero_power_when_offline"  # bool
 # Names, state classes and icons as in the classic goodwe integration (migration).
 CONF_LEGACY_COMPAT: Final = "legacy_compat"  # bool
+# Writable inverter settings (number/select/switch/button). Off by default: the
+# integration is read-only unless the user opts in.
+CONF_CONTROLS_ENABLED: Final = "controls_enabled"  # bool
+# Entry data: classic goodwe config entry whose entities this entry takes over.
+CONF_LEGACY_ENTRY_ID: Final = "legacy_entry_id"
 
 PROTOCOL_UDP: Final = "udp"
 PROTOCOL_TCP: Final = "tcp"
@@ -63,6 +74,7 @@ DEFAULT_GRID_MAX_POWER: Final = 0.0  # kW, 0 = auto
 MAX_GRID_MAX_POWER: Final = 500.0
 DEFAULT_ZERO_POWER_WHEN_OFFLINE: Final = False
 DEFAULT_LEGACY_COMPAT: Final = False
+DEFAULT_CONTROLS_ENABLED: Final = False
 
 STORAGE_VERSION: Final = 1
 STORAGE_KEY: Final = f"{DOMAIN}.validator"  # Store key: f"{STORAGE_KEY}.{entry_id}"

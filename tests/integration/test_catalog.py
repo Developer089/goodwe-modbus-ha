@@ -86,11 +86,23 @@ def _shape(obj: object) -> object:
     return None
 
 
+# Names the classic goodwe integration has in English only; cs.json leaves them out
+# so taken-over entities keep their names (Home Assistant falls back to English).
+ENGLISH_ONLY = {
+    "number": ("ems_power_limit", "battery_soc_protection"),
+    "select": ("ems_mode",),
+}
+
+
 def test_translations_consistent() -> None:
     """en.json equals strings.json and cs.json has the same keys."""
     strings = _strings("strings.json")
     assert _strings("translations/en.json") == strings
-    assert _shape(_strings("translations/cs.json")) == _shape(strings)
+    expected = _shape(strings)
+    for platform, keys in ENGLISH_ONLY.items():
+        for key in keys:
+            del expected["entity"][platform][key]
+    assert _shape(_strings("translations/cs.json")) == expected
 
 
 def test_translated_keys_have_names() -> None:

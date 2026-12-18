@@ -2,7 +2,7 @@
 
 # GoodWe Modbus for Home Assistant
 
-Local, **read-only** integration for GoodWe inverters, with validation **before readings reach entity states, long-term statistics and the Energy dashboard**. Uses the `goodwe` library over **UDP 8899** or **Modbus TCP** (usually port **502**). No cloud or SEMS account is needed.
+Local integration for GoodWe inverters, **read-only by default**, with validation **before readings reach entity states, long-term statistics and the Energy dashboard**. Uses the `goodwe` library over **UDP 8899** or **Modbus TCP** (usually port **502**). No cloud or SEMS account is needed.
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/)
 [![Integration](https://img.shields.io/badge/type-local__polling-brightgreen.svg)](https://www.home-assistant.io/integrations/goodwe/)
@@ -96,12 +96,13 @@ Open the integration's **Configure** dialog. Saving options reloads it and prese
 | Grace period when offline | 300 s | 30–3600 s and at least twice the polling interval. Instantaneous sensors retain their last valid value during this time. |
 | Report 0 W when the inverter is offline | Off | After the grace period, PV/AC/UPS power can show 0 instead of unavailable. Does not zero battery/grid power or energy counters. |
 | Compatibility with the classic GoodWe integration | Off | For a migration from the `goodwe` integration: English library names, icons, categories and state classes as there, so renamed entities keep their long-term statistics. Validation is unchanged. |
+| Inverter controls | Off | Numbers, selects, switches and buttons of the classic integration that write inverter settings. See [Inverter controls](#inverter-controls). |
 
 Details and tuning examples: [Data validation](docs/data-validation.md).
 
 ## Entities and Energy dashboard
 
-Depending on the inverter, sensors include PV strings, total PV power, battery charge/discharge and state of charge, grid import/export, load, per-phase readings, voltage, current, frequency, temperature, daily and lifetime energy, and operating hours. This version has no writable controls or services for changing inverter settings.
+Depending on the inverter, sensors include PV strings, total PV power, battery charge/discharge and state of charge, grid import/export, load, per-phase readings, voltage, current, frequency, temperature, daily and lifetime energy, and operating hours. Inverter settings can be changed only with the optional [inverter controls](#inverter-controls).
 
 Energy counters use `total_increasing`. Prefer appropriate **lifetime** import/export, generation or battery counters in the Energy dashboard. Select each energy flow once: selecting both daily and lifetime counters for the same flow, or the same flow from two integrations, double-counts energy. Entity IDs depend on your device name and entity registry.
 
@@ -112,9 +113,26 @@ Two diagnostic sensors explain data quality:
 - **Rejected readings**: rejection count, with `rejected_polls`, `by_reason`, `by_sensor`, `last_rejected_at`, `rebased_counters` and `recent` attributes. One bad poll can reject several readings; this is not a network-failure count.
 - **Last successful poll**: time of the last successful read; this does not mean every reading in that poll passed validation.
 
-The domain `goodwe_modbus` is separate from core/HACS `goodwe`. Both can be installed, but simultaneous polling may overload a module. Disable other polling while diagnosing connection problems. Existing entity IDs and Energy dashboard assignments are not migrated automatically.
+The domain `goodwe_modbus` is separate from core/HACS `goodwe`. Both can be installed, but simultaneous polling may overload a module. Disable other polling while diagnosing connection problems. Entity IDs of the classic `goodwe` integration can be taken over, see [Migrating](#migrating-from-the-classic-goodwe-integration).
 
-## How validation works
+## Inverter controls
+
+The option **Inverter controls** (off by default) adds the controls of the classic GoodWe integration for ET-family inverters, where the inverter supports them: export limit and its switch, depth of discharge (on-grid and backup), SoC upper limit, eco mode power and SoC, fast charging with its power and SoC, EMS mode and power limit, battery SoC protection, load control, backup supply, DoD holding, operation mode and clock synchronization. Ranges, steps, units, options and library calls are the same as in the classic integration, so the same registers are written with the same encoding.
+
+- A setting is written only when you or an automation change it. Setup, reload, restart and state restore only read.
+- The value is checked against the entity's range and step before anything is sent; invalid values are refused with an error.
+- After each write the setting is read back and the entity shows the value read back. A failed write, failed read-back or different value raises an error in the service call (and in the automation trace).
+- Settings are re-read every 5 minutes (fast charging every 30 s while on). A failed read keeps the last value. Rejected sensor polls never change a control.
+- Eco mode power and SoC are parameters, as in the classic integration: they are applied when an eco charge/discharge operation mode is selected, or at once while one is active.
+
+Controls are off by default because they change the inverter's behaviour (export to the grid, battery protection, operating mode). Turn them on only if you need them, and only one integration should write to an inverter.
+
+## Migrating from the classic GoodWe integration
+
+When the classic `goodwe` integration is set up for the same inverter, adding this integration offers to **take over its entities**. Disable the classic entry first (its menu → Disable). The takeover moves the existing entity registry entries and the device to this integration: entity IDs, names you set, areas, history, long-term statistics, the Energy dashboard and device automations stay as they were. It also turns on compatibility with the classic integration. Entities this integration does not provide stay with the classic entry.
+
+Deleting this integration later gives the taken-over entities and the device back to the classic entry; enable it again to return.
+
 
 - Missing values, known sentinels (such as `65535`/`0xFFFF`) and physically implausible readings are held back.
 - Unused inputs that permanently report a no-data value (for example an unconnected PV string reporting `-1` or `65535`) are ignored silently. A missing or sentinel value counts as a rejection only when the same sensor had a valid value in the previous poll.
@@ -154,7 +172,7 @@ To [report a bug](https://github.com/Developer089/goodwe-modbus-ha/issues/new/ch
 - Incorrect register mappings cannot be fixed by plausibility checks. For example, [ESA export energy mapping (#482)](https://github.com/mletenay/home-assistant-goodwe-inverter/issues/482) may return the wrong measurement with a plausible value.
 - The [16-bit `active_power` overflow above 32.768 kW (#502)](https://github.com/mletenay/home-assistant-goodwe-inverter/issues/502) is not corrected. Prefer `meter_active_power_total` on large installations where available.
 - ES/EM/BP have no TCP support here.
-- No repair of old statistics, migration of other integrations' history or inverter settings writes.
+- No repair of old statistics. Inverter settings are written only by the optional controls (ET family).
 
 ## Credits and license
 

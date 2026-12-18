@@ -35,6 +35,18 @@
           "family": "Leave on auto-detect unless detection fails. ES/EM/BP inverters work over UDP only.",
           "comm_addr": "0 = library default (0xF7 for ET/ES, 0x7F for DT)."
         }
+      },
+      "legacy": {
+        "title": "Classic GoodWe integration found",
+        "description": "The classic GoodWe integration ({title}) is set up for this inverter. Taking over moves its entities to this integration with the same entity IDs, history, statistics and device, so dashboards and automations keep working. Disable the classic entry first; removing this integration later gives the entities back to it.",
+        "data": {
+          "take_over": "Take over the entities of the classic integration",
+          "controls_enabled": "Enable inverter controls"
+        },
+        "data_description": {
+          "take_over": "Also turns on compatibility with the classic integration (names and state classes).",
+          "controls_enabled": "Numbers, selects, switches and buttons that write settings to the inverter, as in the classic integration."
+        }
       }
     },
     "error": {
@@ -42,7 +54,8 @@
       "es_requires_udp": "ES/EM/BP inverters can be read over UDP only.",
       "udp_port_must_be_8899": "UDP works on port 8899 only.",
       "tcp_port_not_8899": "Port 8899 is reserved for UDP; use 502 for Modbus TCP.",
-      "unknown": "Unexpected error."
+      "unknown": "Unexpected error.",
+      "legacy_entry_loaded": "Disable the classic GoodWe entry first, so that only one integration talks to the inverter."
     },
     "abort": {
       "already_configured": "This inverter is already configured.",
@@ -65,7 +78,8 @@
           "grid_max_power": "Grid connection limit (0 = auto)",
           "grace_period": "Grace period when offline",
           "zero_power_when_offline": "Report 0 W when the inverter is offline",
-          "legacy_compat": "Compatibility with the classic GoodWe integration"
+          "legacy_compat": "Compatibility with the classic GoodWe integration",
+          "controls_enabled": "Inverter controls (writes settings)"
         },
         "data_description": {
           "scan_interval": "Seconds between reads (5–300).",
@@ -78,7 +92,8 @@
           "grid_max_power": "kW. Maximum grid import/export. 0 = 4 × rated power, at least 50 kW.",
           "grace_period": "Seconds the last values stay available after the inverter stops answering. Must be at least twice the polling interval. Energy counters always keep their last value.",
           "zero_power_when_offline": "PV, AC and backup power sensors show 0 W instead of unavailable after the grace period (e.g. at night).",
-          "legacy_compat": "Use the sensor names, icons and state classes of the classic GoodWe integration, so entities taken over from it keep their long-term statistics. Validation is unchanged."
+          "legacy_compat": "Use the sensor names, icons and state classes of the classic GoodWe integration, so entities taken over from it keep their long-term statistics. Validation is unchanged.",
+          "controls_enabled": "Creates the numbers, selects, switches and buttons of the classic GoodWe integration. Off by default: without it the integration only reads. Settings are written only when you or an automation change them, then read back."
         }
       }
     },
@@ -231,6 +246,98 @@
       "last_successful_poll": {
         "name": "Last successful poll"
       }
+    },
+    "button": {
+      "synchronize_clock": {
+        "name": "Synchronize inverter clock"
+      },
+      "start_inverter": {
+        "name": "Start inverter"
+      },
+      "stop_inverter": {
+        "name": "Stop inverter"
+      }
+    },
+    "number": {
+      "battery_discharge_depth": {
+        "name": "Depth of discharge (on-grid)"
+      },
+      "battery_discharge_depth_offline": {
+        "name": "Depth of discharge (backup)"
+      },
+      "battery_soc_protection": {
+        "name": "Battery SoC protection"
+      },
+      "eco_mode_power": {
+        "name": "Eco mode power"
+      },
+      "eco_mode_soc": {
+        "name": "Eco mode SoC"
+      },
+      "ems_power_limit": {
+        "name": "EMS power limit"
+      },
+      "grid_export_limit": {
+        "name": "Grid export limit"
+      },
+      "fast_charging_power": {
+        "name": "Fast charging power"
+      },
+      "fast_charging_soc": {
+        "name": "Fast charging SoC"
+      },
+      "soc_upper_limit": {
+        "name": "SoC upper limit"
+      }
+    },
+    "switch": {
+      "grid_export_limit_switch": {
+        "name": "Grid export limit switch"
+      },
+      "fast_charging_switch": {
+        "name": "Fast charging switch"
+      },
+      "load_control": {
+        "name": "Load control"
+      },
+      "backup_supply_switch": {
+        "name": "Backup supply"
+      },
+      "dod_holding_switch": {
+        "name": "DOD holding"
+      }
+    },
+    "select": {
+      "ems_mode": {
+        "name": "EMS mode",
+        "state": {
+          "auto": "Auto",
+          "charge_pv": "Charge PV",
+          "discharge_pv": "Discharge PV",
+          "import_ac": "Import AC",
+          "export_ac": "Export AC",
+          "conserve": "Conserve",
+          "off_grid": "Off-grid",
+          "battery_standby": "Battery Standby",
+          "buy_power": "Buy Power",
+          "sell_power": "Sell Power",
+          "charge_battery": "Charge Battery",
+          "discharge_battery": "Discharge Battery"
+        }
+      },
+      "operation_mode": {
+        "name": "Inverter operation mode",
+        "state": {
+          "backup": "Backup mode",
+          "eco": "Eco mode",
+          "eco_charge": "Eco charge mode",
+          "eco_discharge": "Eco discharge mode",
+          "general": "General mode",
+          "off_grid": "Off-grid mode",
+          "peak_shaving": "Peak shaving mode",
+          "self_use": "Self-use mode"
+        }
+      }
     }
   },
   "issues": {
@@ -245,6 +352,23 @@
     "many_rejections": {
       "title": "Many invalid readings from {title}",
       "description": "{count} readings were rejected in the last hour. Check the connection (UDP vs. Modbus TCP, WiFi/LAN kit) and the inverter firmware, or lower the filter strictness in the options. See the README for details."
+    }
+  },
+  "exceptions": {
+    "write_failed": {
+      "message": "Writing {entity} to the inverter failed: {error}"
+    },
+    "readback_failed": {
+      "message": "{entity} was written, but reading it back failed: {error}"
+    },
+    "readback_mismatch": {
+      "message": "The inverter reports {actual} for {entity} after writing {requested}."
+    },
+    "value_out_of_range": {
+      "message": "Value {value} is not allowed: use {min} to {max} in steps of {step}."
+    },
+    "legacy_entry_loaded": {
+      "message": "Disable the classic GoodWe entry \"{title}\" first; it still talks to the inverter."
     }
   }
 }
