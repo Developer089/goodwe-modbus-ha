@@ -389,7 +389,10 @@ def _legacy_description(
             # The classic integration records operating hours as a measurement.
             state_class = SensorStateClass.MEASUREMENT
         elif cls == SensorClass.POWER_FACTOR:
+            # The classic integration had no device class and the library unit
+            # (an empty string), which its statistics metadata keeps.
             device_class = None
+            unit = info.unit
     return GoodWeSensorEntityDescription(
         key=info.key,
         sensor_class=cls,

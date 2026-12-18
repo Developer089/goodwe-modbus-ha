@@ -175,6 +175,7 @@ def test_legacy_compat_matches_classic_integration() -> None:
 
     assert desc("vgrid").entity_category is EntityCategory.DIAGNOSTIC
     assert desc("meter_power_factor").device_class is None
+    assert desc("meter_power_factor").native_unit_of_measurement == infos["meter_power_factor"].unit
     assert not desc("apparent_power").entity_registry_enabled_default
 
 
