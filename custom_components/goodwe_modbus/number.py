@@ -265,15 +265,15 @@ class GoodWeNumberEntity(GoodWeControlEntity, NumberEntity):
         self._attr_native_value = float(desc.mapper(await desc.getter(self._controls.inverter)))
 
     def _validate(self, value: float) -> int:
+        """Check the range and return the value the classic integration writes.
+
+        Like the classic integration (and Home Assistant's number service), the
+        step is not enforced: the value is truncated with ``int()``. Automations
+        rely on that, for example eco mode power 0.1 meaning 0.
+        """
         desc = self.entity_description
-        step = desc.native_step or 1
         lowest = desc.valid_min if desc.valid_min is not None else self.native_min_value
-        if (
-            value != int(value)
-            or value < lowest
-            or value > self.native_max_value
-            or (value - self.native_min_value) % step
-        ):
+        if value < lowest or value > self.native_max_value:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
                 translation_key="value_out_of_range",
@@ -281,7 +281,6 @@ class GoodWeNumberEntity(GoodWeControlEntity, NumberEntity):
                     "value": str(value),
                     "min": str(int(lowest)),
                     "max": str(int(self.native_max_value)),
-                    "step": str(int(step)),
                 },
             )
         return int(value)
@@ -291,7 +290,7 @@ class GoodWeNumberEntity(GoodWeControlEntity, NumberEntity):
         desc = self.entity_description
         target = self._validate(value)
         if desc.setter is None:
-            await self._async_set_eco_parameter(target)
+            await self._async_set_eco_parameter(target, value)
             return
         inverter = self._controls.inverter
         await self._async_write(
@@ -300,13 +299,17 @@ class GoodWeNumberEntity(GoodWeControlEntity, NumberEntity):
             lambda: int(self._attr_native_value or 0),
         )
 
-    async def _async_set_eco_parameter(self, target: int) -> None:
-        """Store an eco-mode parameter; apply it if an eco mode is active."""
+    async def _async_set_eco_parameter(self, target: int, value: float) -> None:
+        """Store an eco-mode parameter; apply it if an eco mode is active.
+
+        As in the classic integration the entity shows the value as set and the
+        inverter gets its integer part.
+        """
         if self._key == "eco_mode_power":
             self._controls.eco_mode_power = target
         else:
             self._controls.eco_mode_soc = target
-        self._attr_native_value = float(target)
+        self._attr_native_value = float(value)
         self.async_write_ha_state()
         select = self._controls.operation_mode_entity
         if select is not None:

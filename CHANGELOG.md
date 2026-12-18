@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Inverter controls accept off-step values like the classic integration: the range is checked and the integer part is written (automations that set eco mode power to 0.1 to stop charging work again). Before, such a value was refused.
+
 ## 0.2.0 — 2026-12-18
 
 - A poll that contains one provably corrupted value is now discarded as a whole: NaN or infinity, an impossible energy counter, a power factor outside −1 to 1, a negative frequency, a counter rise more than 1000 times the allowance, a lifetime counter falling to half or less, or an inverter clock that suddenly fails to decode. Before, a single bad value was held back but the rest of the corrupted frame was published.

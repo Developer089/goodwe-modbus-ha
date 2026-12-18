@@ -321,27 +321,47 @@ async def test_number_write_and_read_back(
 @pytest.mark.parametrize(
     ("key", "value"),
     [
-        ("grid_export_limit", 150),  # not a step of 100
         ("grid_export_limit", 20100),  # above 2 x rated power
         ("battery_discharge_depth", 100),
         ("battery_discharge_depth_offline", 5),  # the library would ignore it
-        ("fast_charging_soc", 10.5),
         ("soc_upper_limit", -1),
     ],
 )
-async def test_number_rejects_invalid_values(
+async def test_number_rejects_out_of_range(
     hass: HomeAssistant,
     controls_entry: MockConfigEntry,
     settings: FakeSettings,
     key: str,
     value: float,
 ) -> None:
-    """Invalid values never reach the inverter."""
+    """Values outside the range never reach the inverter."""
     before = _state(hass, "number", key)
     with pytest.raises(ServiceValidationError):
         await _set_number(hass, key, value)
     assert settings.writes == []
     assert _state(hass, "number", key) == before
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "setting", "raw"),
+    [
+        ("grid_export_limit", 150, "grid_export_limit", 150),
+        ("fast_charging_soc", 80.7, "fast_charging_soc", 80),
+    ],
+)
+async def test_number_truncates_like_classic(
+    hass: HomeAssistant,
+    controls_entry: MockConfigEntry,
+    settings: FakeSettings,
+    key: str,
+    value: float,
+    setting: str,
+    raw: int,
+) -> None:
+    """Off-step values are written as int(value), as the classic integration did."""
+    await _set_number(hass, key, value)
+    assert settings.writes == [(setting, raw)]
+    assert float(_state(hass, "number", key)) == raw
 
 
 async def test_write_failure(
@@ -414,6 +434,13 @@ async def test_operation_mode_and_eco_parameters(
     settings.writes.clear()
     await _set_number(hass, "eco_mode_power", 15)
     assert settings.writes == [("operation_mode", (OperationMode.ECO_DISCHARGE, 15, 100))]
+
+    # Automations stop charging with eco power 0.1: shown as set, applied as 0.
+    settings.writes.clear()
+    await _set_number(hass, "eco_mode_power", 0.1)
+    assert settings.writes == [("operation_mode", (OperationMode.ECO_DISCHARGE, 0, 100))]
+    assert _state(hass, "number", "eco_mode_power") == "0.1"
+    await _set_number(hass, "eco_mode_power", 15)
 
     settings.writes.clear()
     await hass.services.async_call(

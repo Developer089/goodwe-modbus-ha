@@ -120,7 +120,7 @@ Doména `goodwe_modbus` se liší od `goodwe` používané vestavěnou integrac�
 Volba **Ovládání střídače** (ve výchozím stavu vypnutá) přidá ovládací prvky klasické integrace GoodWe pro řadu ET, pokud je měnič podporuje: limit dodávky do sítě a jeho přepínač, maximum vybití (v síti i backup), horní mez nabití, výkon a stav nabití v ekonomickém režimu, rychlé nabíjení s výkonem a stavem baterie, režim EMS a jeho výkonový limit, ochranu SoC baterie, řízení zátěže, zálohu, udržování DOD, provozní režim a synchronizaci hodin. Rozsahy, kroky, jednotky, volby i volání knihovny jsou stejné jako v klasické integraci, takže se zapisují stejné registry se stejným kódováním.
 
 - Nastavení se zapíše jen tehdy, když ho změníte vy nebo automatizace. Načtení, opětovné načtení, restart ani obnova stavu nic nezapisují.
-- Hodnota se před odesláním zkontroluje proti rozsahu a kroku entity; neplatnou hodnotu integrace odmítne s chybou.
+- Hodnota se před odesláním zkontroluje proti rozsahu entity; hodnotu mimo rozsah integrace odmítne s chybou. Stejně jako v klasické integraci se zapíše celá část čísla (výkon v ekonomickém režimu 0,1 znamená 0).
 - Po každém zápisu se nastavení přečte zpět a entita ukáže přečtenou hodnotu. Neúspěšný zápis, neúspěšné zpětné čtení nebo jiná hodnota skončí chybou volání služby (i v záznamu automatizace).
 - Nastavení se znovu čte každých 5 minut (rychlé nabíjení každých 30 s, dokud je zapnuté). Neúspěšné čtení ponechá poslední hodnotu. Odmítnuté čtení senzorů ovládání nikdy nezmění.
 - Výkon a stav nabití v ekonomickém režimu jsou parametry jako v klasické integraci: použijí se při výběru režimu ekonomického nabíjení nebo vybíjení, případně hned, pokud je takový režim aktivní.

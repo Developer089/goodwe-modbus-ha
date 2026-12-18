@@ -342,7 +342,7 @@
       "message": "Střídač po zápisu {requested} hlásí u {entity} hodnotu {actual}."
     },
     "value_out_of_range": {
-      "message": "Hodnota {value} není povolená: použijte {min} až {max} po krocích {step}."
+      "message": "Hodnota {value} je mimo rozsah: použijte {min} až {max}."
     },
     "legacy_entry_loaded": {
       "message": "Nejdřív vypněte položku klasické integrace GoodWe „{title}“; stále komunikuje se střídačem."

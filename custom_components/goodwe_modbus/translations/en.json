@@ -365,7 +365,7 @@
       "message": "The inverter reports {actual} for {entity} after writing {requested}."
     },
     "value_out_of_range": {
-      "message": "Value {value} is not allowed: use {min} to {max} in steps of {step}."
+      "message": "Value {value} is out of range: use {min} to {max}."
     },
     "legacy_entry_loaded": {
       "message": "Disable the classic GoodWe entry \"{title}\" first; it still talks to the inverter."

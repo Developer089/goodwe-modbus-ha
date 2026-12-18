@@ -120,7 +120,7 @@ The domain `goodwe_modbus` is separate from core/HACS `goodwe`. Both can be inst
 The option **Inverter controls** (off by default) adds the controls of the classic GoodWe integration for ET-family inverters, where the inverter supports them: export limit and its switch, depth of discharge (on-grid and backup), SoC upper limit, eco mode power and SoC, fast charging with its power and SoC, EMS mode and power limit, battery SoC protection, load control, backup supply, DoD holding, operation mode and clock synchronization. Ranges, steps, units, options and library calls are the same as in the classic integration, so the same registers are written with the same encoding.
 
 - A setting is written only when you or an automation change it. Setup, reload, restart and state restore only read.
-- The value is checked against the entity's range and step before anything is sent; invalid values are refused with an error.
+- The value is checked against the entity's range before anything is sent; values outside it are refused with an error. As in the classic integration the integer part is written (eco mode power 0.1 means 0).
 - After each write the setting is read back and the entity shows the value read back. A failed write, failed read-back or different value raises an error in the service call (and in the automation trace).
 - Settings are re-read every 5 minutes (fast charging every 30 s while on). A failed read keeps the last value. Rejected sensor polls never change a control.
 - Eco mode power and SoC are parameters, as in the classic integration: they are applied when an eco charge/discharge operation mode is selected, or at once while one is active.
