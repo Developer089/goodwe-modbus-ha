@@ -359,7 +359,7 @@ Ranges (inclusive; a value outside → `OUT_OF_RANGE`):
 | FREQUENCY | 0 | 70, and any value in (0, 40) is out of range | none |
 | TEMPERATURE | −40 | 120 | 25 °C |
 | PERCENT (SoC/SoH/other) | 0 | 100 | 20 (SoC only: key contains `soc`) |
-| POWER_FACTOR | −1 | 1 (also accept −100..100 if the library scales it in %) | none |
+| POWER_FACTOR | −1 | 1 (every runtime power factor of goodwe 0.4.10 is decoded with scale 1000; a sensor in % needs a `PERCENT` override) | none |
 | ENERGY_DAILY | 0 | `kind_limit_w/1000 × 24 × 1.1` kWh | — |
 | ENERGY_TOTAL | 0 | 10_000_000 kWh | — |
 | HOURS_TOTAL | 0 | 1_000_000 h | — |
@@ -371,7 +371,7 @@ Counter `max_rate_per_hour`: ENERGY_* → `kind_limit_w / 1000` kWh per hour (PV
 Sentinels (after the library's scaling; compared with `math.isclose(abs_tol=1e-9)`). A raw value equal to a sentinel is treated as missing (`SENTINEL`, does not count toward quarantine):
 
 * all numeric classes: `None`, NaN, ±inf, `65535`, `6553.5`, `655.35`, `−32768`, `−3276.8`, `32767`, `3276.7`, `4294967295`, `429496729.5`, `2147483647`, `−2147483648`, `−1` for POWER with kind PV (unused MPPT, goodwe#51);
-* ENERGY_* / HOURS_TOTAL additionally `−0.1` and any negative value (`NOT_NUMERIC` for non-numbers, `SENTINEL` for negatives);
+* ENERGY_* / HOURS_TOTAL additionally `−0.1` and any negative value down to `−1` (`NOT_NUMERIC` for non-numbers, `SENTINEL` for these negatives); a counter below `−1` is `OUT_OF_RANGE` (a float decoded from foreign bytes, e.g. −2.658e33 kWh);
 * PERCENT additionally `255`, `200`.
 
 Booleans are not numeric. A string that parses as a float is accepted as numeric. OTHER-class values are passed through unchanged, and only `None` is replaced by the last value.
@@ -422,6 +422,15 @@ Let `local = now.astimezone(tz)`. In the window means `|local − nearest local 
 ### 3.7 Poll quarantine, communication errors, availability
 
 * **Quarantine:** count the *hard* rejections in one poll (OUT_OF_RANGE, SPIKE, DECREASE beyond jitter, UNEXPECTED_RESET). If `>= quarantine_threshold`, discard **all** numeric values of that poll. Every key keeps its last value. Candidates of this poll are not advanced, `stats.rejected_polls += 1`, one extra `Rejection(key="*", reason=POLL_QUARANTINE)` is recorded, and `result.quarantined = True`. OTHER-class values from a quarantined poll are also discarded. Rationale: a corrupted frame (goodwe#147, HACS#441) hits many registers at once. Accepting the plausible-looking parts of a garbage frame is unsafe.
+* **Corrupted-frame evidence:** one provably corrupted value is enough to quarantine the poll the same way (the detail of the `*` rejection starts with `corrupted frame`). Evidence is:
+  * NaN or ±inf (only a float register decoded from foreign bytes can produce it);
+  * an `OUT_OF_RANGE` value that is physically impossible: any counter (above 10 000 000 kWh / 1 000 000 h or below −1), any power factor with |pf| > 1, a negative frequency or one above twice the range, any other value beyond ten times its range bound;
+  * a counter rise above `IMPOSSIBLE_RISE_FACTOR` (1000) × the allowance (0.5 kWh → 500 kWh between two 8 s polls);
+  * a lifetime counter that falls by more than 1 kWh **and** to at most half of its last value, between two polls without a communication failure in between;
+  * a `datetime` (the inverter clock) that decoded in the previous poll and is `None` now (goodwe maps a decode error of one sensor to `None` and keeps the rest of the frame).
+
+  A value only counts as evidence if its key was valid in the previous accepted poll **and** was not already out of range or impossible in the previous poll (`_bad_prev`, updated after every poll, quarantined or not). A register that stays broken (a missing meter reporting NaN, an unused input) therefore quarantines at most one poll. For the same reason an `OUT_OF_RANGE` value of a key that was already out of range in the previous poll is a soft rejection. A genuine lifetime reset costs one quarantined poll; the persisting lower values are then soft (`continuing`).
+* **No frame check in the transport.** goodwe 0.4.10 does not compare the Modbus TCP transaction ID, protocol ID or unit ID of a response with the request and tolerates extra bytes. The integration does not patch this: the commands are private attributes built per family in the library constructors, the MBAP length check was disabled in the library because of firmware bugs in V2.0 dongles, and a stricter check cannot be verified without captured frames from the affected dongles. A response whose function code is an exception (`0x83`) already raises `RequestRejectedException` in the library and is a communication failure (values unchanged). Exception bytes *inside* an accepted payload are caught by the value checks above.
 * **`on_comm_failure(now)`:** records the failure time and does not change values.
 * **`is_available(key, now)`:**
   * ENERGY_TOTAL / HOURS_TOTAL / ENERGY_DAILY: `True` once any value was ever accepted or restored (counters hold their last valid value through outages and at night; never 0, never `unavailable` → no reset pattern in the statistics).
@@ -454,18 +463,22 @@ With `enabled = False`, `process` only maps sentinels/non-numerics to `None` and
 
 | Scenario (P = 10 kW, poll 10 s, normal) | Input sequence | Output |
 |---|---|---|
-| Byte-shift spike (HACS#441) | `e_bat_charge_total` 1.5, 4454.4, 1.5 | 1.5, 1.5, 1.5; 1 SPIKE |
+| Byte-shift spike (HACS#441) | `e_bat_charge_total` 1.5, 4454.4, 1.5 | 1.5, 1.5, 1.5; 1 SPIKE, poll quarantined (rise > 1000 × allowance) |
 | Multi-counter garbage poll | e_total +2560, e_total_exp +256 in one poll | whole poll quarantined |
-| Dip to 0 (goodwe#4) | e_total 1000.0, 0, 1000.0 | 1000.0 ×3 |
+| Dip to 0 (goodwe#4) | e_total 1000.0, 0, 1000.0 | 1000.0 ×3; poll quarantined |
 | −0.1 sentinel | e_day 5.0, −0.1, 5.1 | 5.0, 5.0, 5.1 |
 | Daily midnight reset, battery system online | e_day 20.0 at 23:59:50, 0.0 at 00:00:05 | 20.0, 0.0 |
 | Mid-day reset (HACS#328) | e_day 8.0 at 13:00, 0.0 at 13:00:10 … | held at 8.0 for 300 s, then the rising post-reset value |
 | PV-only wake-up with stale value | offline 20:00–07:00, rollover → 0 at 00:00, 07:00 reads 31.2 (yesterday), 07:10 reads 0.1 | 0, 0 (STALE_DAILY), 0.1 |
 | HA restart, offline 2 h | stored e_total 1000.0, first read 1012.0 (P limit 15 kW × 2 h × 1.5 = 45 kWh) | 1012.0 |
 | HA restart, garbage first read | stored 1000.0, reads 26600.0, 1000.1 | 1000.0, 1000.1 |
-| Absurd PV power (goodwe#147) | ppv 187 895 908 | rejected OUT_OF_RANGE |
+| Absurd PV power (goodwe#147) | ppv 187 895 908 | rejected OUT_OF_RANGE, poll quarantined |
 | Comm loss | 3 failures over 30 s, grace 300 s | instantaneous values available with last value; after 300 s unavailable; counters stay |
-| Genuine counter reset | e_total reads 5.0 instead of 1000.0 for > 1 h, rising | output stays 1000.0, then 1000.0 + Δ (offset 995.0), repair issue |
+| Genuine counter reset | e_total reads 5.0 instead of 1000.0 for > 1 h, rising | output stays 1000.0, then 1000.0 + Δ (offset 995.0), repair issue; only the first lower poll is quarantined |
+| Real GW10K-ET, meter float | meter_e_total_exp 10 574.28 → 3.69e16, meter_freq −28.16, PF L1 4.607 → normal | held, poll quarantined; next poll accepted |
+| Real GW10K-ET, 5-byte shift | e_load_total 159 462.4, e_bat_charge_total 4 194 739.2, e_bat_discharge_total 1 833 804.8, timestamp `None` | held, poll quarantined |
+| Real GW10K-ET, PV drop | e_total 23 161.1 → 25.6 (or 0) → 23 161.1 | 23 161.1 ×3; poll quarantined |
+| Broken register | meter_e_total_exp NaN in every poll | held; no poll quarantined (or only the first, if it was valid before) |
 
 ## 4. Config flow and options
 

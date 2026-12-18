@@ -33,10 +33,6 @@ T0 = at(12)
         ("battery_soc", 255),
         ("battery_soc", 200),
         ("battery_soh", 200),
-        ("fgrid", float("nan")),
-        ("pbattery1", float("inf")),
-        ("pbattery1", float("-inf")),
-        ("vgrid", "nan"),
         ("power_factor", 65535),
     ],
 )
@@ -53,6 +49,27 @@ def test_sentinel_keeps_last_value(key: str, garbage: object) -> None:
     assert rejection.last_valid == good
     assert not results[1].quarantined
     assert "no-data" in rejection.detail
+
+
+@pytest.mark.parametrize(
+    ("key", "garbage"),
+    [
+        ("fgrid", float("nan")),
+        ("pbattery1", float("inf")),
+        ("pbattery1", float("-inf")),
+        ("vgrid", "nan"),
+    ],
+)
+def test_non_finite_value_quarantines_the_poll(key: str, garbage: object) -> None:
+    """NaN/inf only come from a float decoded from foreign bytes: the frame is
+    corrupted, so the whole poll is discarded, and the next poll is accepted."""
+    good = {"vgrid": 231.2, "fgrid": 50.01, "pbattery1": 2000}[key]
+    validator = make_validator()
+    outputs, results = run(validator, key, [good, garbage, good], T0)
+    assert outputs == [good, good, good]
+    assert reasons(results) == [R.SENTINEL, R.POLL_QUARANTINE]
+    assert "not a finite number" in results[1].rejections[-1].detail
+    assert not results[2].quarantined
 
 
 def test_many_sentinels_in_one_poll_do_not_quarantine() -> None:
@@ -127,8 +144,10 @@ def test_pv_sum_minus_two_at_night_is_in_range() -> None:
         ("battery_soc", -1, False),
         ("power_factor", -1, True),
         ("power_factor", 1, True),
-        ("power_factor", 98.5, True),
-        ("power_factor", 100.1, False),
+        ("power_factor", 0.999, True),
+        ("power_factor", 1.001, False),
+        ("power_factor", -1.001, False),
+        ("power_factor", 98.5, False),
     ],
 )
 def test_range_edges(key: str, value: float, accepted: bool) -> None:
@@ -148,7 +167,8 @@ def test_absurd_pv_power_rejected() -> None:
     validator = make_validator()
     outputs, results = run(validator, "ppv", [999, 187_895_908, 1003], T0)
     assert outputs == [999, 999, 1003]
-    assert reasons(results) == [R.OUT_OF_RANGE]
+    # More than ten times the PV limit: proof of a corrupted frame.
+    assert reasons(results) == [R.OUT_OF_RANGE, R.POLL_QUARANTINE]
     assert results[1].rejections[0].raw == 187_895_908
 
 

@@ -30,7 +30,8 @@ def test_byte_shift_spike() -> None:
     validator = seeded("e_bat_charge_total", 1.5)
     outputs, results = run(validator, "e_bat_charge_total", [1.5, 4454.4, 1.5], T0)
     assert outputs == [1.5, 1.5, 1.5]
-    assert reasons(results) == [R.SPIKE]
+    # x3000 the allowance: impossible, the whole poll is discarded.
+    assert reasons(results) == [R.SPIKE, R.POLL_QUARANTINE]
     rejection = results[1].rejections[0]
     assert rejection.raw == 4454.4 and rejection.last_valid == 1.5
     assert rejection.detail.startswith("rise 4452.9 > allowed 0.5 in 10 s")
@@ -42,14 +43,15 @@ def test_dip_to_zero() -> None:
     validator = seeded("e_total", 1000.0)
     outputs, results = run(validator, "e_total", [1000.0, 0, 1000.0], T0)
     assert outputs == [1000.0, 1000.0, 1000.0]
-    assert reasons(results) == [R.DECREASE]
+    assert reasons(results) == [R.DECREASE, R.POLL_QUARANTINE]
 
 
 def test_minus_point_one_on_lifetime_counter() -> None:
     validator = seeded("e_total", 1000.0)
     outputs, results = run(validator, "e_total", [1000.0, -0.1, -5, 1000.1], T0)
     assert outputs == [1000.0, 1000.0, 1000.0, 1000.1]
-    assert reasons(results) == [R.SENTINEL]
+    # -0.1 is a no-data marker; -5 is no marker but an impossible energy.
+    assert reasons(results) == [R.SENTINEL, R.OUT_OF_RANGE]
 
 
 def test_restart_after_two_hours_offline() -> None:

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- A poll that contains one provably corrupted value is now discarded as a whole: NaN or infinity, an impossible energy counter, a power factor outside −1 to 1, a negative frequency, a counter rise more than 1000 times the allowance, a lifetime counter falling to half or less, or an inverter clock that suddenly fails to decode. Before, a single bad value was held back but the rest of the corrupted frame was published.
+- A register that stays broken (for example a missing meter reporting NaN) quarantines at most one poll, and its repeated out-of-range values no longer count toward the poll quarantine.
+- Power factor is limited to −1 to 1 (every runtime power factor of goodwe 0.4.10 is decoded with scale 1000). A negative energy counter below −1 is rejected as out of range instead of being treated as a no-data marker.
+- Regression tests with the exact glitches captured on a real GW10K-ET installation (meter export decoded as float from foreign bytes, five-byte response shift, Modbus exception bytes inside the data, PV counter drops) and with genuine events that must still be accepted.
+- Documentation explains why the integration does not add a Modbus TCP frame check on top of the library.
+
 ## 0.1.0 — 2026-12-11
 
 Initial pre-release. Not yet tested on real inverter hardware. Requires Home Assistant 2026.1 or newer; the test suite runs against Home Assistant 2026.2.3.

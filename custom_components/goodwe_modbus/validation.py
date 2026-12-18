@@ -13,7 +13,10 @@ The guarantees for counters are:
 * a daily counter (``ENERGY_DAILY``) is reset only near local midnight, after
   a detected inverter restart, or after a lower value has persisted for a
   while; it never spikes;
-* a poll in which several sensors fail at once is discarded as a whole.
+* a poll in which several sensors fail at once is discarded as a whole;
+* a poll that contains one provably corrupted value (a physically impossible
+  reading of a sensor that was valid in the previous poll) is discarded as a
+  whole, because a corrupted frame damages its neighbouring registers too.
 """
 
 from __future__ import annotations
@@ -46,6 +49,18 @@ COUNTER_DECIMALS = 3
 # A daily reset is "small enough" when the new value is <= max(abs, rel * last).
 DAILY_RESET_ABS = 0.5
 DAILY_RESET_REL = 0.25
+# A counter rise this many times above the allowance cannot be energy: it is
+# evidence of a corrupted frame (e.g. bytes shifted by one register, x256).
+IMPOSSIBLE_RISE_FACTOR = 1000.0
+# A lifetime counter that falls to at most this fraction of its last value
+# (and by more than IMPOSSIBLE_DROP_MIN) is evidence of a corrupted frame.
+IMPOSSIBLE_DROP_REL = 0.5
+IMPOSSIBLE_DROP_MIN = 1.0
+# An instantaneous value this many times beyond its range bound is garbage.
+IMPOSSIBLE_RANGE_FACTOR = 10.0
+# Negative counter values down to this are no-data markers (-0.1, -1); lower
+# ones are out of range.
+COUNTER_NEGATIVE_SENTINEL_MIN = -1.0
 
 _ABS_TOL = 1e-9
 
@@ -404,8 +419,10 @@ def build_spec(
             step = 20
         sentinels.update(_PERCENT_SENTINELS)
     elif cls is SensorClass.POWER_FACTOR:
-        # -1..1 natively; the library scales some models in % (-100..100).
-        min_value, max_value = -100, 100
+        # Every runtime power factor of goodwe 0.4.10 is decoded with scale
+        # 1000, so |pf| > 1 is impossible. A sensor reported in % would need a
+        # PERCENT class override in catalog.CLASS_OVERRIDES.
+        min_value, max_value = -1, 1
     elif cls in (SensorClass.ENERGY_DAILY, SensorClass.ENERGY_TOTAL):
         limit_kw = kind_limit_w(_counter_kind(info), config) / 1000
         rate = limit_kw
@@ -494,7 +511,10 @@ def _to_number(raw: Any) -> Any:
 def _is_sentinel(value: float, spec: SensorSpec) -> bool:
     if math.isnan(value) or math.isinf(value):
         return True
-    if spec.sensor_class in COUNTER_CLASSES and value < 0:
+    if (
+        spec.sensor_class in COUNTER_CLASSES
+        and COUNTER_NEGATIVE_SENTINEL_MIN - _ABS_TOL <= value < 0
+    ):
         return True
     return any(math.isclose(value, s, rel_tol=0.0, abs_tol=_ABS_TOL) for s in spec.sentinels)
 
@@ -505,6 +525,24 @@ def _out_of_range(value: float, spec: SensorSpec) -> bool:
     if spec.max_value is not None and value > spec.max_value + _ABS_TOL:
         return True
     return spec.sensor_class is SensorClass.FREQUENCY and 0 < value < 40
+
+
+def _impossible(value: float, spec: SensorSpec) -> bool:
+    """Whether an out-of-range value cannot be a measurement at all.
+
+    Such a value proves that the frame it came from is corrupted, unlike a
+    merely implausible value (for example 35 Hz or a power slightly above the
+    configured limit).
+    """
+    cls = spec.sensor_class
+    if cls is SensorClass.FREQUENCY:
+        # A grid frequency is never negative and never above twice the range
+        # (140 Hz); 0 Hz (no grid) is in range and 35 Hz merely out of range.
+        return value < 0 or (spec.max_value is not None and value > 2 * spec.max_value)
+    if cls is SensorClass.POWER_FACTOR or cls in COUNTER_CLASSES:
+        return True
+    bound = max(abs(spec.min_value or 0.0), abs(spec.max_value or 0.0))
+    return bound > 0 and abs(value) > IMPOSSIBLE_RANGE_FACTOR * bound
 
 
 def _round(value: float) -> float:
@@ -521,9 +559,14 @@ def _fmt(value: Any) -> str:
 class _Poll:
     now: datetime
     local: datetime
+    after_gap: bool = False
     rejections: list[tuple[Rejection, bool]] = field(default_factory=list)
     rebased: dict[str, float] = field(default_factory=dict)
     valid: set[str] = field(default_factory=set)
+    # Keys with an out-of-range or impossible value in this poll.
+    bad: set[str] = field(default_factory=set)
+    # Proof of a corrupted frame: "key: description".
+    evidence: list[str] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -561,6 +604,10 @@ class DataValidator:
         self.stats = ValidatorStats(recent=deque(maxlen=config.history_size))
         self._states: dict[str, _KeyState] = {k: _KeyState() for k in self.specs}
         self._valid_prev: set[str] = set()
+        # Keys that were out of range or impossible in the previous poll,
+        # quarantined or not. A register that stays broken is no evidence of
+        # a corrupted frame and must not discard every poll.
+        self._bad_prev: set[str] = set()
         self._last_now: datetime | None = None
         self.last_failure_at: datetime | None = None
         self.consecutive_failures = 0
@@ -571,9 +618,10 @@ class DataValidator:
         """Validate one poll and return the values to expose."""
         now = _aware_utc(now)
         self._touch(now)
+        after_gap = self.consecutive_failures > 0
         self.consecutive_failures = 0
         raw = raw or {}
-        poll = _Poll(now=now, local=now.astimezone(self.tz))
+        poll = _Poll(now=now, local=now.astimezone(self.tz), after_gap=after_gap)
         tentative = {key: replace(st) for key, st in self._states.items()}
 
         for key, spec in self.specs.items():
@@ -582,7 +630,7 @@ class DataValidator:
             value = raw.get(key)
             cls = spec.sensor_class
             if cls is SensorClass.OTHER:
-                self._process_other(st, value, present, poll)
+                self._process_other(key, st, value, present, poll)
             elif not self.config.enabled:
                 self._process_passthrough(key, spec, st, value, present, poll)
             elif cls in LIFETIME_CLASSES:
@@ -593,8 +641,12 @@ class DataValidator:
                 self._process_instant(key, spec, st, value, present, poll)
 
         hard = sum(1 for _, is_hard in poll.rejections if is_hard)
-        quarantined = self.config.enabled and hard >= self.config.quarantine_threshold
+        evidence = poll.evidence if self.config.enabled else []
+        quarantined = self.config.enabled and (
+            hard >= self.config.quarantine_threshold or bool(evidence)
+        )
         rejections = [rej for rej, _ in poll.rejections]
+        self._bad_prev = poll.bad
 
         if quarantined:
             # Discard the whole poll. Only the observation of persisting lower
@@ -604,6 +656,13 @@ class DataValidator:
                 real = self._states[key]
                 real.low, real.low_since, real.low_at = st.low, st.low_since, st.low_at
             self.stats.rejected_polls += 1
+            if evidence:
+                detail = "corrupted frame (" + "; ".join(evidence) + "); poll discarded"
+            else:
+                detail = (
+                    f"{hard} hard rejections >= threshold "
+                    f"{self.config.quarantine_threshold}; poll discarded"
+                )
             rejections.append(
                 Rejection(
                     key="*",
@@ -611,11 +670,10 @@ class DataValidator:
                     reason=RejectReason.POLL_QUARANTINE,
                     last_valid=None,
                     at=now,
-                    detail=f"{hard} hard rejections >= threshold "
-                    f"{self.config.quarantine_threshold}; poll discarded",
+                    detail=detail,
                 )
             )
-            _LOGGER.debug("Poll quarantined: %d hard rejections", hard)
+            _LOGGER.debug("Poll quarantined: %s", detail)
         else:
             self._states = tentative
             self._valid_prev = poll.valid
@@ -814,6 +872,18 @@ class DataValidator:
             )
         )
 
+    def _evidence(self, poll: _Poll, key: str, detail: str) -> None:
+        """Record proof of a corrupted frame, if ``key`` was fine before.
+
+        Only a key that was valid in the previous accepted poll and was not
+        already broken in the previous poll counts: a register that reports
+        garbage permanently (an unused input, a missing meter) must not
+        discard every poll.
+        """
+        poll.bad.add(key)
+        if key in self._valid_prev and key not in self._bad_prev:
+            poll.evidence.append(f"{key}: {detail}")
+
     def _numeric(
         self,
         key: str,
@@ -844,6 +914,10 @@ class DataValidator:
                 )
             return None
         if _is_sentinel(float(number), spec):
+            if not math.isfinite(float(number)):
+                # A float register decoded from foreign bytes; an integer
+                # register can never produce it.
+                self._evidence(poll, key, f"{_fmt(number)} is not a finite number")
             if report:
                 self._reject(
                     poll,
@@ -861,19 +935,29 @@ class DataValidator:
     ) -> bool:
         if not _out_of_range(value, spec):
             return True
+        detail = f"{_fmt(value)} outside [{_fmt(spec.min_value)}, {_fmt(spec.max_value)}]"
+        # A value that was already out of range in the previous poll is a
+        # broken register, not a corrupted frame: it is still rejected, but
+        # does not count toward the poll quarantine.
+        persistent = key in self._bad_prev
+        if _impossible(value, spec):
+            self._evidence(poll, key, detail)
+        else:
+            poll.bad.add(key)
         self._reject(
-            poll,
-            key,
-            raw,
-            RejectReason.OUT_OF_RANGE,
-            st,
-            f"{_fmt(value)} outside [{_fmt(spec.min_value)}, {_fmt(spec.max_value)}]",
+            poll, key, raw, RejectReason.OUT_OF_RANGE, st, detail, hard=not persistent
         )
         return False
 
     def _process_other(
-        self, st: _KeyState, raw: Any, present: bool, poll: _Poll
+        self, key: str, st: _KeyState, raw: Any, present: bool, poll: _Poll
     ) -> None:
+        if present and raw is None and isinstance(st.value, datetime):
+            # The library maps a decode error of a single sensor to None and
+            # keeps the rest of the frame. A clock that decoded in the previous
+            # poll and fails now (e.g. hour 247) marks a corrupted frame.
+            self._evidence(poll, key, "timestamp could not be decoded")
+            return
         if not present or raw is None:
             return
         st.value = raw
@@ -1086,6 +1170,13 @@ class DataValidator:
         if rise <= allow + _ABS_TOL:
             self._accept_counter(spec, st, value, poll)
             return
+        if rise > IMPOSSIBLE_RISE_FACTOR * allow:
+            self._evidence(
+                poll,
+                key,
+                f"rise {_fmt(_round(rise))} > {IMPOSSIBLE_RISE_FACTOR:g} x allowed "
+                f"{_fmt(_round(allow))}",
+            )
         self._start_candidate(st, value, poll)
         if self.config.effective_confirm_polls <= 1:
             self._accept_counter(spec, st, value, poll)
@@ -1155,6 +1246,18 @@ class DataValidator:
         continuing = self._track_low(spec, st, value, poll)
         assert st.low_since is not None
         persisted = (poll.now - st.low_since).total_seconds()
+        if (
+            not continuing
+            and not poll.after_gap
+            and last - value > IMPOSSIBLE_DROP_MIN
+            and value <= IMPOSSIBLE_DROP_REL * last
+        ):
+            # A lifetime counter does not lose half its value between two
+            # consecutive polls. A genuine reset costs this one poll; the
+            # following lower values are no longer evidence (continuing).
+            self._evidence(
+                poll, key, f"lifetime counter fell from {_fmt(last)} to {_fmt(value)}"
+            )
         if continuing and persisted >= self.config.lifetime_rebase_after_s:
             out = float(st.value)
             offset = _round(out - value)

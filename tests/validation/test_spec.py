@@ -86,7 +86,7 @@ CFG = ValidationConfig()  # P = 10 kW, G = 50 kW, normal
         (info("temperature", "C", "AC"), -40, 120, 25),
         (info("battery_soc", "%", "BAT"), 0, 100, 20),
         (info("battery_soh", "%", "BAT"), 0, 100, None),
-        (info("power_factor", "", None), -100, 100, None),
+        (info("power_factor", "", None), -1, 1, None),
         (info("e_total", "kWh", "PV"), 0, 10_000_000, None),
         (info("h_total", "h", None), 0, 1_000_000, None),
     ],

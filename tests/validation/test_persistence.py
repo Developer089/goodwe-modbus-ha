@@ -23,7 +23,7 @@ def running_validator():
         {"e_total": 12345.6, "e_day": 12.3, "h_total": 900, "ppv": 3000, "vgrid": 230},
         T0,
     )
-    validator.process({"e_total": 99999.0, "ppv": 3100}, T0 + POLL)  # one spike
+    validator.process({"e_total": 12400.0, "ppv": 3100}, T0 + POLL)  # one spike
     return validator
 
 
