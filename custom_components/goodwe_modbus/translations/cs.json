@@ -64,7 +64,8 @@
           "rated_power": "Jmenovitý výkon (0 = automaticky)",
           "grid_max_power": "Limit připojení k síti (0 = automaticky)",
           "grace_period": "Doba tolerance výpadku",
-          "zero_power_when_offline": "Hlásit 0 W, když je střídač offline"
+          "zero_power_when_offline": "Hlásit 0 W, když je střídač offline",
+          "legacy_compat": "Kompatibilita s klasickou integrací GoodWe"
         },
         "data_description": {
           "scan_interval": "Počet sekund mezi čteními (5–300).",
@@ -76,7 +77,8 @@
           "rated_power": "kW. Slouží pro meze věrohodnosti. Ponechte 0 pro zjištění ze střídače nebo z názvu modelu.",
           "grid_max_power": "kW. Maximální odběr/dodávka ze sítě. 0 = 4 × jmenovitý výkon, nejméně 50 kW.",
           "grace_period": "Počet sekund, po které zůstanou poslední hodnoty dostupné, když střídač přestane odpovídat. Musí být alespoň dvojnásobek intervalu čtení. Čítače energie si vždy ponechají poslední hodnotu.",
-          "zero_power_when_offline": "Senzory výkonu FV, AC a záložního výstupu ukazují po uplynutí tolerance 0 W místo nedostupné (např. v noci)."
+          "zero_power_when_offline": "Senzory výkonu FV, AC a záložního výstupu ukazují po uplynutí tolerance 0 W místo nedostupné (např. v noci).",
+          "legacy_compat": "Použije názvy senzorů, ikony a třídy stavu jako klasická integrace GoodWe, aby převzaté entity zachovaly dlouhodobé statistiky. Ověřování hodnot se nemění."
         }
       }
     },

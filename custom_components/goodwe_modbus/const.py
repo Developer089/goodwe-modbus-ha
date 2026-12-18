@@ -25,6 +25,8 @@ CONF_RATED_POWER: Final = "rated_power"  # kW, 0 = auto
 CONF_GRID_MAX_POWER: Final = "grid_max_power"  # kW, 0 = auto
 CONF_GRACE_PERIOD: Final = "grace_period"  # seconds
 CONF_ZERO_POWER_WHEN_OFFLINE: Final = "zero_power_when_offline"  # bool
+# Names, state classes and icons as in the classic goodwe integration (migration).
+CONF_LEGACY_COMPAT: Final = "legacy_compat"  # bool
 
 PROTOCOL_UDP: Final = "udp"
 PROTOCOL_TCP: Final = "tcp"
@@ -60,6 +62,7 @@ MAX_RATED_POWER: Final = 200.0
 DEFAULT_GRID_MAX_POWER: Final = 0.0  # kW, 0 = auto
 MAX_GRID_MAX_POWER: Final = 500.0
 DEFAULT_ZERO_POWER_WHEN_OFFLINE: Final = False
+DEFAULT_LEGACY_COMPAT: Final = False
 
 STORAGE_VERSION: Final = 1
 STORAGE_KEY: Final = f"{DOMAIN}.validator"  # Store key: f"{STORAGE_KEY}.{entry_id}"

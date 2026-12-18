@@ -26,6 +26,7 @@ from .const import (
     CONF_FILTER_ENABLED,
     CONF_GRACE_PERIOD,
     CONF_GRID_MAX_POWER,
+    CONF_LEGACY_COMPAT,
     CONF_MIDNIGHT_WINDOW,
     CONF_PROTOCOL,
     CONF_RATED_POWER,
@@ -38,6 +39,7 @@ from .const import (
     DEFAULT_FILTER_ENABLED,
     DEFAULT_GRACE_PERIOD,
     DEFAULT_GRID_MAX_POWER,
+    DEFAULT_LEGACY_COMPAT,
     DEFAULT_MIDNIGHT_WINDOW,
     DEFAULT_PORT,
     DEFAULT_RATED_POWER,
@@ -61,9 +63,9 @@ from .const import (
     MIN_RETRIES,
     MIN_SCAN_INTERVAL,
     MIN_TIMEOUT,
+    PROTOCOLS,
     PROTOCOL_TCP,
     PROTOCOL_UDP,
-    PROTOCOLS,
     STRICTNESS_LEVELS,
     UDP_PORT,
 )
@@ -271,6 +273,10 @@ def options_schema(options: dict[str, Any]) -> vol.Schema:
                     CONF_ZERO_POWER_WHEN_OFFLINE, DEFAULT_ZERO_POWER_WHEN_OFFLINE
                 ),
             ): selector.BooleanSelector(),
+            vol.Required(
+                CONF_LEGACY_COMPAT,
+                default=opt(CONF_LEGACY_COMPAT, DEFAULT_LEGACY_COMPAT),
+            ): selector.BooleanSelector(),
         }
     )
 
@@ -288,6 +294,7 @@ def normalize_options(user_input: dict[str, Any]) -> tuple[dict[str, Any], str |
         CONF_GRID_MAX_POWER: round(float(user_input[CONF_GRID_MAX_POWER]), 1),
         CONF_GRACE_PERIOD: int(user_input[CONF_GRACE_PERIOD]),
         CONF_ZERO_POWER_WHEN_OFFLINE: bool(user_input[CONF_ZERO_POWER_WHEN_OFFLINE]),
+        CONF_LEGACY_COMPAT: bool(user_input[CONF_LEGACY_COMPAT]),
     }
     if options[CONF_GRACE_PERIOD] < 2 * options[CONF_SCAN_INTERVAL]:
         return options, "grace_too_short"

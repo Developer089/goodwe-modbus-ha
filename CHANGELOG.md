@@ -13,6 +13,7 @@
 - Tighter physical ranges: frequency 0 or 45–65 Hz, AC voltage bands, currents from the rated power, inverter and battery temperatures, state-of-health step. House load is limited by the grid connection instead of the inverter rating.
 - New rejection reason `inconsistent`.
 - A simulated GW10K-ET that produces real register frames decoded by the goodwe library: a full realistic day yields no false rejection, and fuzz tests with shifted, swapped, random and stale bytes check that no corrupted value reaches the published state or the counters.
+- New option "Compatibility with the classic GoodWe integration" for migrations: sensor names, icons, entity categories and state classes follow the classic `goodwe` integration (operating hours and status codes stay measurements), so entities renamed to the old entity IDs keep their history and long-term statistics without "state class" or "mean type changed" issues. Validation is unchanged.
 
 ## 0.1.0 — 2026-12-11
 

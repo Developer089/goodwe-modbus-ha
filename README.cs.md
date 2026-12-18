@@ -95,6 +95,7 @@ U integrace otevřete **Konfigurovat / Configure**. Po uložení se integrace zn
 | Limit připojení k síti | 0 (automaticky) | 0–500 kW. Automaticky vyšší z hodnot: čtyřnásobek výkonu měniče a 50 kW. |
 | Doba tolerance výpadku | 300 s | 30–3600 s, nejméně dvojnásobek intervalu čtení. Po tuto dobu zůstávají okamžité údaje dostupné s poslední platnou hodnotou. |
 | Hlásit 0 W, když je střídač offline | Vypnuto | Po uplynutí doby tolerance může výkon FV/AC/UPS ukazovat 0 místo nedostupnosti. Nemění výkon baterie či sítě ani čítače energie. |
+| Kompatibilita s klasickou integrací GoodWe | Vypnuto | Pro přechod z integrace `goodwe`: anglické názvy z knihovny, ikony, kategorie a třídy stavu jako tam, takže přejmenované entity zachovají dlouhodobé statistiky. Ověřování hodnot se nemění. |
 
 Podrobnosti a doporučený postup najdete v [návodu ke kontrole dat](docs/data-validation.md#česky).
 

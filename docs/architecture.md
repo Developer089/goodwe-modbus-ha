@@ -515,6 +515,7 @@ Errors/aborts in `strings.json`: `cannot_connect`, `es_requires_udp`, `udp_port_
 | `grid_max_power` | number kW | 0 (auto) | 0–500 |
 | `grace_period` | number s | 300 | 30–3600; must be ≥ 2 × scan_interval (error `grace_too_short`) |
 | `zero_power_when_offline` | boolean | false | — |
+| `legacy_compat` | boolean | false | — |
 
 Changing options reloads the entry. The validator state survives because it is in the Store.
 

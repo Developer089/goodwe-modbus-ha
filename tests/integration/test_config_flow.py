@@ -22,6 +22,7 @@ from custom_components.goodwe_modbus.const import (
     CONF_FILTER_ENABLED,
     CONF_GRACE_PERIOD,
     CONF_GRID_MAX_POWER,
+    CONF_LEGACY_COMPAT,
     CONF_MIDNIGHT_WINDOW,
     CONF_PROTOCOL,
     CONF_RATED_POWER,
@@ -215,6 +216,7 @@ OPTIONS_INPUT = {
     CONF_GRID_MAX_POWER: 0,
     CONF_GRACE_PERIOD: 600,
     CONF_ZERO_POWER_WHEN_OFFLINE: True,
+    CONF_LEGACY_COMPAT: True,
 }
 
 
@@ -233,6 +235,7 @@ async def test_options_flow(
     assert isinstance(mock_config_entry.options[CONF_SCAN_INTERVAL], int)
     assert mock_config_entry.options[CONF_RATED_POWER] == 8.5
     assert mock_config_entry.options[CONF_STRICTNESS] == "strict"
+    assert mock_config_entry.options[CONF_LEGACY_COMPAT] is True
 
 
 async def test_options_grace_too_short(

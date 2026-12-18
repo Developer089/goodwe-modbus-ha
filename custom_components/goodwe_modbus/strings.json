@@ -64,7 +64,8 @@
           "rated_power": "Rated power (0 = auto)",
           "grid_max_power": "Grid connection limit (0 = auto)",
           "grace_period": "Grace period when offline",
-          "zero_power_when_offline": "Report 0 W when the inverter is offline"
+          "zero_power_when_offline": "Report 0 W when the inverter is offline",
+          "legacy_compat": "Compatibility with the classic GoodWe integration"
         },
         "data_description": {
           "scan_interval": "Seconds between reads (5–300).",
@@ -76,7 +77,8 @@
           "rated_power": "kW. Used for plausibility limits. Leave 0 to read it from the inverter or its model name.",
           "grid_max_power": "kW. Maximum grid import/export. 0 = 4 × rated power, at least 50 kW.",
           "grace_period": "Seconds the last values stay available after the inverter stops answering. Must be at least twice the polling interval. Energy counters always keep their last value.",
-          "zero_power_when_offline": "PV, AC and backup power sensors show 0 W instead of unavailable after the grace period (e.g. at night)."
+          "zero_power_when_offline": "PV, AC and backup power sensors show 0 W instead of unavailable after the grace period (e.g. at night).",
+          "legacy_compat": "Use the sensor names, icons and state classes of the classic GoodWe integration, so entities taken over from it keep their long-term statistics. Validation is unchanged."
         }
       }
     },

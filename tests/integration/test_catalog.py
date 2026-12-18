@@ -10,12 +10,14 @@ import goodwe
 import pytest
 
 from homeassistant.components.sensor import SensorStateClass
+from homeassistant.const import EntityCategory
 
 from custom_components.goodwe_modbus.catalog import (
     CLASS_OVERRIDES,
     TRANSLATED_KEYS,
     build_infos,
     entity_description,
+    legacy_measurement_keys,
 )
 from custom_components.goodwe_modbus.const import (
     KEY_LAST_SUCCESSFUL_POLL,
@@ -115,3 +117,64 @@ def test_manifest() -> None:
     keys = list(manifest)
     assert keys[:2] == ["domain", "name"]
     assert keys[2:] == sorted(keys[2:])
+
+
+def test_legacy_compat_matches_classic_integration() -> None:
+    """Compatibility mode reproduces the classic goodwe entity descriptions."""
+    inverter = goodwe.ET("192.0.2.1", 8899)
+    validator = _validator(inverter)
+    legacy = legacy_measurement_keys(inverter)
+    infos = {info.key: info for info in build_infos(inverter)}
+
+    def desc(key: str):
+        return entity_description(
+            infos[key], validator.specs[key].sensor_class, legacy
+        )
+
+    ppv = desc("ppv")
+    assert ppv.name == "PV Power"
+    assert ppv.translation_key is None
+    assert ppv.icon == "mdi:solar-power"
+    assert ppv.entity_category is None
+    assert ppv.state_class is SensorStateClass.MEASUREMENT
+
+    e_total = desc("e_total")
+    assert e_total.name == "Total PV Generation"
+    assert e_total.state_class is SensorStateClass.TOTAL_INCREASING
+    assert e_total.native_unit_of_measurement == "kWh"
+    assert e_total.is_counter
+
+    # Hours are a counter for validation but a measurement for statistics.
+    h_total = desc("h_total")
+    assert h_total.is_counter
+    assert h_total.state_class is SensorStateClass.MEASUREMENT
+    assert not h_total.entity_registry_enabled_default
+
+    # Status codes keep their mean statistics; labels, bitmaps and text do not.
+    assert "pv1_mode" in legacy
+    assert desc("pv1_mode").state_class is SensorStateClass.MEASUREMENT
+    assert desc("pv1_mode").entity_registry_enabled_default
+    for key in ("pv1_mode_label", "errors", "timestamp", "diagnose_result_label"):
+        assert key not in legacy, key
+        assert desc(key).state_class is None, key
+
+    assert desc("vgrid").entity_category is EntityCategory.DIAGNOSTIC
+    assert desc("meter_power_factor").device_class is None
+    assert not desc("apparent_power").entity_registry_enabled_default
+
+
+@pytest.mark.parametrize("family", FAMILIES, ids=lambda f: f.__name__)
+def test_legacy_compat_keeps_validation_class(family: type[goodwe.Inverter]) -> None:
+    """Compatibility mode changes presentation only, never the validation class."""
+    inverter = family("192.0.2.1", 8899)
+    validator = _validator(inverter)
+    legacy = legacy_measurement_keys(inverter)
+    for info in build_infos(inverter):
+        spec = validator.specs.get(info.key)
+        if spec is None:
+            continue
+        desc = entity_description(info, spec.sensor_class, legacy)
+        assert desc.sensor_class is spec.sensor_class
+        assert desc.name
+        if spec.sensor_class is SensorClass.OTHER:
+            assert desc.native_unit_of_measurement is None

@@ -95,6 +95,7 @@ Open the integration's **Configure** dialog. Saving options reloads it and prese
 | Grid connection limit | 0 (automatic) | 0–500 kW. Automatic: greater of four times rated power and 50 kW. |
 | Grace period when offline | 300 s | 30–3600 s and at least twice the polling interval. Instantaneous sensors retain their last valid value during this time. |
 | Report 0 W when the inverter is offline | Off | After the grace period, PV/AC/UPS power can show 0 instead of unavailable. Does not zero battery/grid power or energy counters. |
+| Compatibility with the classic GoodWe integration | Off | For a migration from the `goodwe` integration: English library names, icons, categories and state classes as there, so renamed entities keep their long-term statistics. Validation is unchanged. |
 
 Details and tuning examples: [Data validation](docs/data-validation.md).
 
