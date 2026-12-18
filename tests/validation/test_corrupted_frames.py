@@ -312,7 +312,7 @@ def test_shifted_block_is_discarded(shift: int, block: str) -> None:
         {"vgrid3": 202.5},  # one byte off by 25.6 V
         {"ppv1": 1_200},  # string power that V x I contradicts
         {"pbattery1": -2_000},
-        {"fgrid2": 49.19},
+        {"fgrid2": 47.44},
         {"meter_active_power_total": 3_075},
         {"bus_voltage": 0.0},
         {"apparent_power": 0},

@@ -29,6 +29,7 @@ from typing import Any
 
 import pytest
 
+from custom_components.goodwe_modbus.consistency import frame_checks
 from custom_components.goodwe_modbus.validation import (
     DataValidator,
     RejectReason,
@@ -501,3 +502,80 @@ def test_permanently_broken_register_does_not_discard_every_poll() -> None:
     assert [r.quarantined for r in results] == [True, False, False, False, False]
     assert [r.values["ppv"] for r in results] == [0, 101, 102, 103, 104]
     assert results[-1].values["meter_freq"] == NORMAL["meter_freq"]
+
+
+# Polls the cross-checks of 0.2.4 discarded on the real installation, at night
+# with the house drawing 100-150 W and the meter seeing mostly reactive power.
+# Every value comes from one poll; none of these polls was corrupted.
+REAL_VALID_POLLS: list[dict[str, float]] = [
+    # The inverter's per-phase frequencies scatter while the meter holds 50 Hz.
+    {"fgrid": 50.2, "fgrid2": 49.99, "fgrid3": 49.76, "meter_freq": 49.99,
+     "backup_f1": 50.2, "backup_f2": 49.99, "backup_f3": 49.76},
+    {"fgrid": 49.69, "fgrid2": 49.8, "fgrid3": 49.68, "meter_freq": 49.99,
+     "backup_f1": 49.69, "backup_f2": 49.8, "backup_f3": 49.68},
+    {"fgrid": 50.03, "fgrid2": 50.21, "fgrid3": 50.33, "meter_freq": 50.01,
+     "backup_f1": 50.03, "backup_f2": 50.21, "backup_f3": 50.33},
+    {"fgrid": 49.93, "fgrid2": 49.72, "fgrid3": 50.16, "meter_freq": 49.96,
+     "backup_f1": 49.93, "backup_f2": 49.72, "backup_f3": 50.16},
+    # The power factor of a phase carrying tens of W jumps by hundredths.
+    {"meter_power_factor2": -0.107, "meter_apparent_power2": -181.0,
+     "meter_active_power2": 7.0},
+    {"meter_power_factor2": -0.009, "meter_apparent_power2": -192.0,
+     "meter_active_power2": 20.0},
+    {"meter_power_factor2": -0.048, "meter_apparent_power2": -337.0,
+     "meter_active_power2": 34.0},
+    {"meter_power_factor2": -0.06, "meter_apparent_power2": -327.0,
+     "meter_active_power2": 1.0},
+    # A load switching on: the power factors lag the active power.
+    {"meter_power_factor2": -0.433, "meter_apparent_power2": 179.0,
+     "meter_active_power2": 0.0, "meter_power_factor3": 0.364,
+     "meter_apparent_power3": 251.0, "meter_active_power3": 69.0,
+     "meter_power_factor": -0.101, "meter_apparent_power_total": 782.0,
+     "meter_active_power_total": 40.0},
+    {"meter_power_factor1": -0.263, "meter_apparent_power1": 400.0,
+     "meter_active_power1": 6.0, "meter_power_factor2": 0.794,
+     "meter_apparent_power2": 277.0, "meter_active_power2": 203.0,
+     "meter_power_factor": 0.036, "meter_apparent_power_total": 969.0,
+     "meter_active_power_total": 87.0},
+    # The meter's total apparent power is the sum of the phase |S|, above the
+    # vector sum sqrt(Ptot^2 + Qtot^2) = 581 VA.
+    {"meter_apparent_power_total": 675.0, "meter_active_power_total": 2.0,
+     "meter_reactive_power_total": 581.0, "meter_apparent_power1": 284.0,
+     "meter_apparent_power2": -183.0, "meter_apparent_power3": -208.0},
+    # A whole meter block: phase 2 carries ~200 VA of distortion power.
+    {"meter_power_factor1": 0.08, "meter_power_factor2": -0.081,
+     "meter_power_factor3": -0.039, "meter_power_factor": 0.072,
+     "meter_active_power1": 31.0, "meter_active_power2": -23.0,
+     "meter_active_power3": -5.0, "meter_active_power_total": 70.0,
+     "meter_reactive_power1": 361.0, "meter_reactive_power2": 138.0,
+     "meter_reactive_power3": 202.0, "meter_reactive_power_total": 702.0,
+     "meter_apparent_power1": 366.0, "meter_apparent_power2": -337.0,
+     "meter_apparent_power3": -200.0, "meter_apparent_power_total": 783.0,
+     "active_power": 61.0, "active_power_total": 70.0},
+]
+
+
+@pytest.mark.parametrize("poll", REAL_VALID_POLLS, ids=range(len(REAL_VALID_POLLS)))
+def test_real_valid_poll_passes_the_cross_checks(poll: dict[str, float]) -> None:
+    report = frame_checks(poll, 10_000)
+    assert report.evaluated
+    assert report.failures == []
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"fgrid2": 47.44},  # 50.00 Hz with its low byte off by 256
+        {"meter_power_factor2": -0.9},  # 300 VA at 0.9 is 270 W, not 34 W
+        {"meter_apparent_power2": -33.7},  # below sqrt(P^2 + Q^2)
+        {"meter_apparent_power2": -3_370.0},  # ten times the phase current
+        {"meter_apparent_power_total": 7_830.0},
+    ],
+    ids=lambda c: ",".join(f"{k}={v}" for k, v in c.items()),
+)
+def test_real_poll_with_a_corrupted_value_still_fails(change: dict[str, float]) -> None:
+    base = {**REAL_VALID_POLLS[0], **REAL_VALID_POLLS[-1]}
+    base.update({"meter_apparent_power2": -337.0, "meter_active_power2": 34.0,
+                 "meter_power_factor2": -0.1})
+    assert frame_checks(base, 10_000).failures == []
+    assert frame_checks({**base, **change}, 10_000).failures

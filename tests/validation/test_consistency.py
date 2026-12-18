@@ -92,7 +92,7 @@ CORRUPTED: list[tuple[str, dict[str, float]]] = [
     ("dc_ac_balance", {"ppv": 4_525.0}),  # strings still say 8.5 kW
     ("grid1_frequency", {"fgrid": 0.0}),  # grid present
     ("grid1_voltage_present", {"vgrid": 0.0}),  # 50 Hz without voltage
-    ("frequency_agreement", {"fgrid2": 49.19}),
+    ("frequency_agreement", {"fgrid2": 47.44}),  # low byte off by 256
     ("grid_phase_voltages", {"vgrid3": 202.5}),  # 25.6 V byte error
     ("backup1_voltage", {"backup_v1": 253.2}),
     ("backup1_current", {"backup_i1": 19.2}),  # no backup power

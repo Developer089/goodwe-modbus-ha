@@ -39,8 +39,14 @@ GRID_PRESENT_V = 180.0
 # No current flows without voltage (PV string, battery).
 NO_VOLTAGE_V = 20.0
 NO_CURRENT_A = 0.5
-# All frequencies measured on one grid agree.
-FREQ_AGREE_HZ = 0.2
+# All frequencies measured on one grid agree. The inverter measures each phase
+# over a short window and the registers are read in different blocks, a moment
+# apart: on a GW10K-ET the phases of one grid were seen up to 0.6 Hz apart,
+# while the meter stayed within 0.06 Hz of 50 Hz and every inverter phase
+# within 0.32 Hz of the meter. With a meter its frequency is the reference;
+# without one the spread of all frequencies is limited.
+FREQ_AGREE_HZ = 0.5
+FREQ_SPREAD_HZ = 1.0
 # The backup output follows the grid voltage while the grid is there.
 BACKUP_AGREE_V = 10.0
 # The phases of one grid differ by at most this much.
@@ -48,9 +54,12 @@ PHASE_AGREE_V = 25.0
 # Power flowing through a phase needs a power factor that is not ~0.
 PF_POWER_W = 500.0
 PF_MIN = 0.1
-# |pf| x S = |P| (meter).
+# |pf| x S = |P| (meter). The meter refreshes P, S and the power factor at
+# slightly different moments. Below 100-200 W the power factor is unstable:
+# at a few hundred VA of mostly reactive load it jumps by tenths, and while a
+# load switches it lags P by up to ~100 W (seen: -0.263 x 400 VA with 6 W).
 PF_REL_TOL = 0.03
-PF_ABS_TOL = 5.0
+PF_ABS_TOL = 100.0
 # A phase current needs apparent power: V x I <= 4 |P| + |Q| + 300 VA.
 CURRENT_P_FACTOR = 4.0
 CURRENT_ABS_TOL_VA = 300.0
@@ -59,9 +68,13 @@ DC_BUS_POWER_W = 200.0
 DC_BUS_MIN_V = 50.0
 # Backup load in % of the rated power.
 UPS_LOAD_TOL_PCT = 15.0
-# Apparent power: S = sqrt(P^2 + Q^2).
+# Apparent power: S >= sqrt(P^2 + Q^2). S also carries the distortion power of
+# non-linear loads (S^2 = P^2 + Q^2 + D^2), which is large at low load: a
+# phase with 150 VA of P and Q was seen at 340 VA.
 TRIANGLE_REL_TOL = 0.05
 TRIANGLE_ABS_TOL = 60.0
+TRIANGLE_DISTORTION_REL = 0.25
+TRIANGLE_DISTORTION_VA = 300.0
 # The grid power is read twice, in the running and in the meter block.
 GRID_BLOCKS_REL_TOL = 0.10
 GRID_BLOCKS_ABS_TOL_W = 300.0
@@ -353,7 +366,17 @@ def frame_checks(
     if len(freq_keys) >= 3:
         ordered = sorted(values[k] for k in freq_keys)
         median = ordered[len(ordered) // 2]
-        off = [k for k in freq_keys if abs(values[k] - median) > FREQ_AGREE_HZ]
+        if "meter_freq" in freq_keys:
+            ref = values["meter_freq"]
+            others = [k for k in freq_keys if k != "meter_freq"]
+            off = [k for k in others if abs(values[k] - ref) > FREQ_AGREE_HZ]
+            if len(off) * 2 > len(others):
+                off = ["meter_freq"]  # the meter is the odd one out
+        elif ordered[-1] - ordered[0] > FREQ_SPREAD_HZ:
+            worst = max(abs(values[k] - median) for k in freq_keys)
+            off = [k for k in freq_keys if abs(values[k] - median) == worst]
+        else:
+            off = []
         run(
             "frequency_agreement",
             tuple(off or freq_keys),
@@ -407,7 +430,10 @@ def frame_checks(
                 f"{pf} {values[pf]:g} with {power} {_fmt(values[power])} W",
             )
 
-    # Power triangle of the meter: S = sqrt(P^2 + Q^2).
+    # Power triangle of the meter. A phase: S between sqrt(P^2 + Q^2) and that
+    # plus the distortion power. The total: meters report either the vector
+    # sum sqrt(Ptot^2 + Qtot^2) or the arithmetic sum of the phase |S|
+    # (a GoodWe GM3000 does the latter), so anything between the two passes.
     for p, q, s_, name in (
         ("meter_active_power1", "meter_reactive_power1", "meter_apparent_power1",
          "meter1_triangle"),
@@ -420,14 +446,26 @@ def frame_checks(
     ):
         if not have(p, q, s_):
             continue
-        expected = (values[p] ** 2 + values[q] ** 2) ** 0.5
+        vector = (values[p] ** 2 + values[q] ** 2) ** 0.5
+        upper = vector
+        if name == "meter_triangle":
+            phase_s = ("meter_apparent_power1", "meter_apparent_power2",
+                       "meter_apparent_power3")
+            if have(*phase_s):
+                upper = max(upper, sum(abs(values[k]) for k in phase_s))
         actual = abs(values[s_])
-        tol = TRIANGLE_REL_TOL * max(actual, expected) + TRIANGLE_ABS_TOL
+        low = vector - (TRIANGLE_REL_TOL * vector + TRIANGLE_ABS_TOL)
+        high = (
+            upper * (1 + TRIANGLE_DISTORTION_REL)
+            + TRIANGLE_ABS_TOL
+            + TRIANGLE_DISTORTION_VA
+        )
         run(
             name,
             (s_, p, q),
-            abs(actual - expected) <= tol,
-            f"{s_} {_fmt(actual)} VA != sqrt({p}^2 + {q}^2) = {_fmt(expected)} VA",
+            low <= actual <= high,
+            f"{s_} {_fmt(actual)} VA outside {_fmt(max(low, 0.0))}..{_fmt(high)} VA "
+            f"(sqrt({p}^2 + {q}^2) = {_fmt(vector)} VA)",
         )
 
     # The grid power appears in the running block and in the meter block.

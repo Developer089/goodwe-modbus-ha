@@ -241,11 +241,14 @@ class EtSimulator:
         backup = [round(231.0 + rng.uniform(-2, 2) + d, 1) for d in (0.0, 1.5, -1.0)]
         vgrid = [0.0, 0.0, 0.0] if lost else backup
         freq = round(50.0 + rng.uniform(-0.03, 0.03), 2)
+        # The inverter measures each phase over a short window: on a real
+        # GW10K-ET they scatter by tenths of a Hz around the meter's value.
+        phase_freq = [round(freq + rng.uniform(-0.3, 0.3), 2) for _ in range(3)]
         phase = 0 if lost else round(inverter_ac / 3)
         for n, base in enumerate((35121, 35126, 35131)):
             r.u16(base, vgrid[n] * 10)
             r.u16(base + 1, round(abs(phase) / vgrid[n], 1) * 10 if vgrid[n] else 0)
-            r.s16(base + 2, 0 if lost else freq * 100)
+            r.s16(base + 2, 0 if lost else phase_freq[n] * 100)
             r.s16(base + 4, phase)
         r.u16(35136, 0 if lost else 1)
         r.s16(35138, 3 * phase)
@@ -256,7 +259,7 @@ class EtSimulator:
         for n, base in enumerate((35145, 35151, 35157)):
             r.u16(base, backup[n] * 10)
             r.u16(base + 1, round(backup_phase / backup[n], 1) * 10)
-            r.s16(base + 2, freq * 100)
+            r.s16(base + 2, phase_freq[n] * 100)
             r.s16(base + 5, backup_phase)
         load_phase = round(load / 3)
         for reg in (35164, 35166, 35168):
@@ -299,22 +302,27 @@ class EtSimulator:
         m.s16(36008, 3 * grid_phase)
         m.s16(36009, 0 if lost else 150)
         q_phase = 0 if lost else 50
+        # A real meter: the phases carry distortion power (S^2 = P^2 + Q^2 +
+        # D^2, up to ~200 VA at low load), the total S is the sum of the phase
+        # S, and the power factor is sampled a moment apart from P (+-20 W).
+        dist = [0.0 if lost else rng.uniform(0, 200) for _ in range(3)]
+        s_phase = [math.sqrt(grid_phase**2 + q_phase**2 + d**2) for d in dist]
+        s_all = [*s_phase, sum(s_phase)]
         for n, reg in enumerate((36010, 36011, 36012, 36013)):
             p_ = 3 * grid_phase if n == 3 else grid_phase
-            q_ = 3 * q_phase if n == 3 else q_phase
-            m.s16(reg, 1000 * p_ / math.hypot(p_, q_) if p_ or q_ else 0)
+            p_seen = p_ + (rng.uniform(-20, 20) if p_ else 0)
+            m.s16(reg, max(-1000, min(1000, 1000 * p_seen / s_all[n])) if s_all[n] else 0)
         m.s16(36014, 0 if lost else freq * 100)
         m.f32(36015, st.meter_exp * 1000)
         m.f32(36017, st.meter_imp * 1000)
         for reg in (36019, 36021, 36023):
             m.s32(reg, grid_phase)
         m.s32(36025, 3 * grid_phase)
-        # Reactive and apparent power per phase and in total (S^2 = P^2 + Q^2).
+        # Reactive and apparent power per phase and in total.
         for n, reg in enumerate((36027, 36029, 36031, 36033)):
-            p_ = 3 * grid_phase if n == 3 else grid_phase
             q_ = 3 * q_phase if n == 3 else q_phase
             m.s32(reg, q_)
-            m.s32(reg + 8, math.hypot(p_, q_))
+            m.s32(reg + 8, s_all[n])
         m.u16(36043, 1)
 
         b = _Regs("battery")

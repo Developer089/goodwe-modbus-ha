@@ -68,8 +68,8 @@ A corrupted frame often keeps every single value within its range: a register sw
 | Phase sums | inverter, load, backup and both meter registers: total = sum of phases | 5 % + 100 W |
 | DC/AC balance | PV + battery between inverter output and inverter output + backup load | 25 % + 5 % of P + 150 W |
 | Grid power read twice | `active_power` (running block) = meter total (meter block); 16-bit = 32-bit meter registers | 10 % + 300 W (100 W) |
-| Meter power triangle | apparent² = active² + reactive²; \|pf\| × apparent = \|active\| | 5 % + 60 VA; 3 % + 5 W |
-| Frequency | 0 Hz only without voltage (< 180 V); a frequency needs a voltage; every frequency of one grid within 0.2 Hz | — |
+| Meter power triangle | phase: √(active² + reactive²) ≤ apparent ≤ that + distortion; total: between the vector sum and the sum of the phase apparent powers; \|pf\| × apparent = \|active\| | −(5 % + 60 VA), +(25 % + 360 VA); 3 % + 100 W |
+| Frequency | 0 Hz only without voltage (< 180 V); a frequency needs a voltage; every inverter frequency within 0.5 Hz of the meter frequency (without a meter: all within 1 Hz of each other) | — |
 | Voltages | the three phases within 25 V of each other; backup output within 10 V of the grid while the grid is there; DC bus charged (≥ 50 V) while ≥ 200 W flows; battery voltage present at SoC ≥ 1 % | — |
 | Other | inverter apparent power not below its reactive or active power; backup load in % matches backup power | 15 % |
 
@@ -214,8 +214,8 @@ Poškozený rámec často nechá každou hodnotu v jejím rozsahu: registr proho
 | Součty fází | měnič, spotřeba, záloha a oba registry elektroměru: celkem = součet fází | 5 % + 100 W |
 | Bilance DC/AC | FV + baterie mezi výstupem měniče a výstupem + zálohou | 25 % + 5 % P + 150 W |
 | Síťový výkon dvakrát | `active_power` (provozní blok) = elektroměr (blok elektroměru); 16bitové = 32bitové registry | 10 % + 300 W (100 W) |
-| Trojúhelník výkonů | zdánlivý² = činný² + jalový²; \|účiník\| × zdánlivý = \|činný\| | 5 % + 60 VA; 3 % + 5 W |
-| Frekvence | 0 Hz jen bez napětí (< 180 V); frekvence potřebuje napětí; všechny frekvence jedné sítě do 0,2 Hz | — |
+| Trojúhelník výkonů | fáze: √(činný² + jalový²) ≤ zdánlivý ≤ totéž + deformační výkon; celkem: mezi vektorovým součtem a součtem zdánlivých výkonů fází; \|účiník\| × zdánlivý = \|činný\| | −(5 % + 60 VA), +(25 % + 360 VA); 3 % + 100 W |
+| Frekvence | 0 Hz jen bez napětí (< 180 V); frekvence potřebuje napětí; každá frekvence střídače do 0,5 Hz od frekvence elektroměru (bez elektroměru všechny do 1 Hz od sebe) | — |
 | Napětí | tři fáze do 25 V od sebe; záložní výstup do 10 V od sítě, když síť je; DC sběrnice nabitá (≥ 50 V), když teče ≥ 200 W; baterie s SoC ≥ 1 % má napětí | — |
 | Ostatní | zdánlivý výkon měniče ne menší než jalový či činný; zatížení zálohy v % odpovídá jejímu výkonu | 15 % |
 

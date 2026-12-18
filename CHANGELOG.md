@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.5 — 2026-12-18
+
+Cross-checks no longer discard valid polls. On a real GW10K-ET about one poll in six was discarded at night:
+
+- **Frequencies:** the inverter measures each phase over a short window, so its phases scatter by tenths of a Hz (up to 0.6 Hz apart) while the meter holds 50 Hz within 0.06 Hz. Every inverter frequency must now be within 0.5 Hz of the meter frequency, before all within 0.2 Hz of their median. Without a meter the spread is limited to 1 Hz. A corrupted byte moves a frequency by 2.56 Hz.
+- **Power factor:** |pf| × S = |P| now has an absolute tolerance of 100 W, before 5 W. Below 100–200 W the power factor is unstable: at a few hundred VA of mostly reactive load it jumps by hundredths, and while a load switches it lags the active power by up to ~100 W.
+- **Power triangle:**
+  - The apparent power of a phase may exceed √(P² + Q²) by its distortion power (seen: 340 VA against 140 VA), but never fall below it.
+  - The meter's total apparent power may be anything between the vector sum and the sum of the phase apparent powers, which a GoodWe meter reports.
+- The test simulator now produces these real meter and frequency patterns, so the fuzz test checks false rejections against them.
+
 ## 0.2.4 — 2026-12-18
 
 - A written setting that the inverter still reports with its old value is read again (up to 4 times, 2 s apart) before the write counts as a mismatch. A GW10K-ET applies a new work mode a moment after acknowledging the write, so switching to general mode reported a false read-back error.
