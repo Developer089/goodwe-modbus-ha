@@ -71,9 +71,11 @@ def test_hacs379_nightly_spikes_on_all_counters() -> None:
 
 def test_single_hard_rejection_does_not_quarantine() -> None:
     validator = baseline()
-    # +100 kWh in 10 s is suspicious, but not proof of a corrupted frame.
-    result = validator.process({"e_total": 1100.0, "ppv": 4100}, T0 + POLL)
+    # 16 kW on a 10 kW inverter (limit 15 kW) is out of range, but not
+    # impossible: one such rejection alone does not discard the poll.
+    result = validator.process({"total_inverter_power": 16_000, "ppv": 4100}, T0 + POLL)
     assert not result.quarantined
+    assert reasons([result]) == [R.OUT_OF_RANGE]
     assert result.values["ppv"] == 4100
 
 

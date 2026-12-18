@@ -98,8 +98,12 @@ def test_mid_day_reset_is_held_then_accepted(caplog: pytest.LogCaptureFixture) -
     outputs, results = run(validator, "e_day", series, at(13, 0, 10))
     assert outputs[:30] == [8.0] * 30
     assert outputs[30:] == [0.3, 0.31]
-    assert reasons(results) == [R.UNEXPECTED_RESET] * 30
-    assert not any(r.quarantined for r in results)
+    # The first drop is evidence of a corrupted frame (whole poll); the
+    # persisting lower values are then held per sensor only.
+    assert reasons(results) == [R.UNEXPECTED_RESET, R.POLL_QUARANTINE] + [
+        R.UNEXPECTED_RESET
+    ] * 29
+    assert [r.quarantined for r in results].count(True) == 1
     assert "unexpected reset 8 -> 0 awaiting confirmation (0/300 s)" in (
         results[0].rejections[0].detail
     )
@@ -124,7 +128,7 @@ def test_single_poll_reset_glitch_at_noon() -> None:
     validator = seeded(7.9, at(11, 59, 50))
     outputs, results = run(validator, "e_day", [8.0, 0.0, 8.1], at(12))
     assert outputs == [8.0, 8.0, 8.1]
-    assert reasons(results) == [R.UNEXPECTED_RESET]
+    assert reasons(results) == [R.UNEXPECTED_RESET, R.POLL_QUARANTINE]
 
 
 def test_jitter_on_daily_counter() -> None:
@@ -156,11 +160,25 @@ def test_daily_spike() -> None:
     assert reasons(results) == [R.SPIKE]
 
 
-def test_daily_jump_confirmed_after_three_polls() -> None:
+def test_daily_jump_is_not_published_by_repetition() -> None:
+    """+4 kWh in 10 s is more than 15 kW can produce: repeating it does not
+    make it true. The first poll is discarded as a whole."""
     validator = seeded(5.0, at(11, 59, 50))
-    outputs, results = run(validator, "e_day", [9.0, 9.0, 9.1, 9.2], at(12))
-    assert outputs == [5.0, 5.0, 9.1, 9.2]
-    assert reasons(results) == [R.SPIKE, R.SPIKE]
+    outputs, results = run(validator, "e_day", [5.0, 9.0, 9.0, 9.1, 9.2], at(12))
+    assert outputs == [5.0, 5.0, 5.0, 5.0, 5.0]
+    assert reasons(results) == [R.SPIKE, R.POLL_QUARANTINE, R.SPIKE, R.SPIKE, R.SPIKE]
+
+
+def test_daily_jump_that_rated_power_explains_is_accepted_after_five_minutes() -> None:
+    """+1 kWh in 10 s is held; it is published only once 15 kW x 1.5 could
+    have produced it since the last accepted value (160 s)."""
+    validator = seeded(5.0, at(11, 59, 50))
+    series = [5.0] + [round(6.0 + 0.001 * i, 3) for i in range(30)]
+    outputs, results = run(validator, "e_day", series, at(12))
+    first = next(i for i, out in enumerate(outputs) if out > 5.0)
+    assert 16 <= first <= 17  # 160-170 s after the last accepted 5.0
+    assert outputs[-1] == series[-1]
+    assert reasons(results).count(R.POLL_QUARANTINE) == 1
 
 
 def test_daily_out_of_range() -> None:

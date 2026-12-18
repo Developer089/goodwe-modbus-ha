@@ -36,7 +36,7 @@ from custom_components.goodwe_modbus.validation import (
     ValidationResult,
 )
 
-from .helpers import ET_INFOS, at, make_validator, reasons, seed_counters
+from .helpers import ET_INFOS, TZ, at, make_validator, reasons, seed_counters
 
 R = RejectReason
 STEP = timedelta(seconds=8)  # polling interval of the real installation
@@ -104,6 +104,30 @@ NORMAL: dict[str, Any] = {
 T0 = at(3, 0)
 
 
+def flows(pv: float = 0.0, battery: float = 452.0, grid: float = -15.0) -> dict[str, Any]:
+    """A physically consistent set of power registers.
+
+    ``battery`` > 0 discharges, ``grid`` > 0 exports. One PV string at 600 V,
+    a 51.2 V battery, 97 % inverter efficiency, as the library calculates
+    house consumption.
+    """
+    ibat = round(battery / 51.2, 1)
+    inverter = round(0.97 * (pv + battery))
+    return {
+        "ppv": round(pv),
+        "ppv1": round(pv),
+        "vpv1": 600.0 if pv else 0.0,
+        "ipv1": round(pv / 600, 2) if pv else 0.0,
+        "pbattery1": round(51.2 * ibat),
+        "ibattery1": ibat,
+        "vbattery1": 51.2,
+        "total_inverter_power": inverter,
+        "active_power": round(grid),
+        "meter_active_power1": round(grid),
+        "house_consumption": round(pv + 51.2 * ibat - grid),
+    }
+
+
 def float32_kwh(raw_hex: str) -> float:
     """Decode four bytes like goodwe ``Float(..., scale=1000)``."""
     return round(struct.unpack(">f", bytes.fromhex(raw_hex))[0] / 1000, 3)
@@ -112,6 +136,14 @@ def float32_kwh(raw_hex: str) -> float:
 def uint32_kwh(raw_hex: str) -> float:
     """Decode four bytes like goodwe ``Energy4`` (unsigned 32 bit, /10)."""
     return int(raw_hex, 16) / 10
+
+
+def ticking(raw: Mapping[str, Any], now: datetime) -> dict[str, Any]:
+    """The poll with the inverter clock running with Home Assistant's."""
+    poll = dict(raw)
+    if isinstance(poll.get("timestamp"), datetime):
+        poll["timestamp"] = now.astimezone(TZ).replace(tzinfo=None)
+    return poll
 
 
 def started(base: Mapping[str, Any] = NORMAL, now: datetime = T0) -> DataValidator:
@@ -125,7 +157,7 @@ def started(base: Mapping[str, Any] = NORMAL, now: datetime = T0) -> DataValidat
                                                  "e_day_exp": base["e_day_exp"],
                                                  "h_total": base["h_total"]},
     )
-    first = validator.process(dict(base), now)
+    first = validator.process(ticking(base, now), now)
     assert first.rejections == []
     return validator
 
@@ -137,7 +169,7 @@ def replay(
     results = []
     now = start
     for raw in polls:
-        results.append(validator.process(dict(raw), now))
+        results.append(validator.process(ticking(raw, now), now))
         now += STEP
     return results
 
@@ -166,10 +198,15 @@ def assert_glitch_held(
     bad, good = results
     assert bad.quarantined, "a provably corrupted poll must be discarded as a whole"
     for key in glitch:
-        assert bad.values[key] == before[key], key
+        if key != "timestamp":  # the clock ticks; checked separately
+            assert bad.values[key] == before[key], key
     # Nothing of the corrupted frame is published, not even plausible values.
     for key, value in before.items():
-        assert bad.values[key] == value, key
+        if key != "timestamp":
+            assert bad.values[key] == value, key
+    # The published clock is the one of the previous (good) poll.
+    bad_at = bad.rejections[-1].at
+    assert bad.values["timestamp"] == (bad_at - STEP).astimezone(TZ).replace(tzinfo=None)
     assert bad.pending == {}
     # The next correct poll is accepted as it is, with no further rejection.
     assert good.rejections == []
@@ -271,7 +308,7 @@ def test_five_byte_shift_hits_three_counters_and_the_clock() -> None:
     assert glitch[DISCHARGE] == pytest.approx(NORMAL[CHARGE] * 256, abs=0.1)
     results = replay(validator, [NORMAL | glitch, NORMAL], T0 + STEP)
     assert_glitch_held(results, glitch)
-    assert results[0].values["timestamp"] == NORMAL["timestamp"]
+    assert results[0].values["timestamp"] == T0.replace(tzinfo=None)
     for key in (LOAD, CHARGE, DISCHARGE):
         series = [NORMAL[key], results[0].values[key], results[1].values[key]]
         assert ha_total_increasing_growth(series) == 0
@@ -374,7 +411,7 @@ def test_genuine_lifetime_reset_costs_one_poll_and_is_rebased() -> None:
     """A replaced inverter or firmware reset: PV total 23 161.1 -> 3.2 and it
     keeps rising from there. The first poll looks like a corrupted frame; the
     persisting lower values do not discard any further poll."""
-    validator = started(NORMAL | {"ppv": 3_000})
+    validator = started(NORMAL | flows(pv=3_000))
     raw_total = 3.2
     now = T0
     quarantined = 0
@@ -383,7 +420,7 @@ def test_genuine_lifetime_reset_costs_one_poll_and_is_rebased() -> None:
         now += STEP
         raw_total += 3.0 * STEP.total_seconds() / 3600
         result = validator.process(
-            NORMAL | {"ppv": 3_000 + i, PV: round(raw_total, 1)}, now
+            NORMAL | flows(pv=3_000 + i) | {PV: round(raw_total, 1)}, now
         )
         quarantined += result.quarantined
         ppv_values.append(result.values["ppv"])
@@ -420,37 +457,33 @@ def test_home_assistant_restart_restores_and_accepts_progress() -> None:
 
 
 def test_inverter_outage_then_plausible_catch_up() -> None:
-    validator = started(NORMAL | {"ppv": 6_000})
+    validator = started(NORMAL | flows(pv=6_000))
     now = T0
     for _ in range(225):  # 30 minutes without an answer
         now += STEP
         validator.on_comm_failure(now)
-    back = NORMAL | {"ppv": 6_100, PV: NORMAL[PV] + 3.0, LOAD: NORMAL[LOAD] + 0.8}
-    result = validator.process(back, now + STEP)
+    back = NORMAL | flows(pv=6_100) | {PV: NORMAL[PV] + 3.0, LOAD: NORMAL[LOAD] + 0.8}
+    result = validator.process(ticking(back, now + STEP), now + STEP)
     assert result.rejections == []
     assert result.values[PV] == back[PV]
 
 
 def test_short_power_peaks_are_published() -> None:
     validator = started()
-    peak = NORMAL | {
-        "ppv": 14_900,
-        "ppv1": 7_400,
-        "house_consumption": 24_000,
-        "pbattery1": -14_000,
-        "active_power": -9_500,
-        "meter_active_power1": -9_500,
+    # PV at full power, battery charging at 14 kW, a 24 kW load from the grid.
+    peak = NORMAL | flows(pv=14_900, battery=-14_000, grid=-23_100) | {
         "meter_power_factor1": -0.97,
     }
     results = replay(validator, [peak, NORMAL, peak, NORMAL], T0 + STEP)
     assert [r.rejections for r in results] == [[]] * 4
-    assert results[2].values["house_consumption"] == 24_000
+    assert results[2].values["house_consumption"] == peak["house_consumption"]
+    assert peak["house_consumption"] > 24_000
 
 
 def test_grid_loss_frequency_zero_is_not_corruption() -> None:
     validator = started()
-    results = replay(validator, [NORMAL | {"meter_freq": 0.0, "fgrid": 0.0}] * 2,
-                     T0 + STEP)
+    outage = NORMAL | {"meter_freq": 0.0, "fgrid": 0.0, "vgrid": 0.0, "igrid": 0.0}
+    results = replay(validator, [outage] * 2, T0 + STEP)
     assert [r.rejections for r in results] == [[], []]
 
 

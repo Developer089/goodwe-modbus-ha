@@ -43,8 +43,8 @@ def test_snapshot_shape_and_json_round_trip() -> None:
         "day": DAY.isoformat(),
         "day_closed_value": None,
     }
-    assert snap["stats"]["total_rejected"] == 1
-    assert snap["stats"]["by_reason"] == {"spike": 1}
+    assert snap["stats"]["total_rejected"] == 2
+    assert snap["stats"]["by_reason"] == {"spike": 1, "poll_quarantine": 1}
     assert snap["stats"]["by_key"] == {"e_total": 1}
     assert snap["stats"]["last_rejection_at"] == (T0 + POLL).astimezone(UTC).isoformat()
 
@@ -60,7 +60,7 @@ def test_restore_round_trip() -> None:
     assert values["ppv"] is None
     assert restored.is_available("e_total", later)
     assert not restored.is_available("ppv", later)
-    assert restored.stats.total_rejected == 1
+    assert restored.stats.total_rejected == 2
     assert restored.stats.by_key == {"e_total": 1}
     assert restored.stats.last_rejection_at == (T0 + POLL).astimezone(UTC)
     # The spike candidate was not persisted: the true value is accepted at once.
@@ -220,6 +220,7 @@ def test_empty_snapshot() -> None:
             "by_reason": {},
             "by_key": {},
             "rebased": {},
+            "disabled_checks": {},
             "last_rejection_at": None,
         },
     }

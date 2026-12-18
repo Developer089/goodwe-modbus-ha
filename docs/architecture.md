@@ -22,6 +22,7 @@ custom_components/goodwe_modbus/
   manifest.json
   const.py             constants, option keys, defaults
   validation.py        PURE: classification, specs, DataValidator (no homeassistant, no goodwe imports)
+  consistency.py       PURE: cross-checks between values of one poll, used by validation.py
   catalog.py           goodwe Sensor -> SensorInfo + HA entity description mapping
   coordinator.py       GoodWeModbusCoordinator (polling, validation, persistence, failure handling)
   entity.py            GoodWeModbusEntity base (device info, unique ids)

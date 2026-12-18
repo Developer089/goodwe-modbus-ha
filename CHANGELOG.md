@@ -7,6 +7,12 @@
 - Power factor is limited to −1 to 1 (every runtime power factor of goodwe 0.4.10 is decoded with scale 1000). A negative energy counter below −1 is rejected as out of range instead of being treated as a no-data marker.
 - Regression tests with the exact glitches captured on a real GW10K-ET installation (meter export decoded as float from foreign bytes, five-byte response shift, Modbus exception bytes inside the data, PV counter drops) and with genuine events that must still be accepted.
 - Documentation explains why the integration does not add a Modbus TCP frame check on top of the library.
+- Cross-checks between values of one poll catch corrupted frames whose values each stay within range: string and battery power against voltage × current, phase sums, the DC/AC power balance, the grid power read in two register blocks, the meter power triangle and power factor, frequencies and voltages of one grid, the DC bus and battery voltage. A fresh failure discards the poll; a lasting one holds the contradicted values back until they become unavailable; a check that keeps failing on an installation is switched off and listed in diagnostics (`disabled_checks`).
+- Energy counters are integrated against their power sensors: a rise that the measured power cannot explain (for example PV energy at night) is rejected and discards the poll. A counter jump above the rated-power allowance is never accepted by repetition.
+- State of charge may not change faster than the measured battery power allows. Inverter clock: an impossible date or a jump of more than 300 s against Home Assistant discards the poll; a confirmed new offset (daylight-saving time, manual setting) is accepted.
+- Tighter physical ranges: frequency 0 or 45–65 Hz, AC voltage bands, currents from the rated power, inverter and battery temperatures, state-of-health step. House load is limited by the grid connection instead of the inverter rating.
+- New rejection reason `inconsistent`.
+- A simulated GW10K-ET that produces real register frames decoded by the goodwe library: a full realistic day yields no false rejection, and fuzz tests with shifted, swapped, random and stale bytes check that no corrupted value reaches the published state or the counters.
 
 ## 0.1.0 — 2026-12-11
 

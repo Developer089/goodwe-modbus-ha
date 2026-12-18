@@ -118,26 +118,37 @@ def test_pv_sum_minus_two_at_night_is_in_range() -> None:
         ("active_power", 50_000, True),
         ("active_power", -50_001, False),
         ("vgrid", 0, True),
-        ("vgrid", 500, True),
-        ("vgrid", 500.1, False),
+        ("vgrid", 10, True),
+        ("vgrid", 10.1, False),
+        ("vgrid", 89.9, False),
+        ("vgrid", 120, True),
+        ("vgrid", 160, False),
+        ("vgrid", 180, True),
+        ("vgrid", 270, True),
+        ("vgrid", 270.1, False),
         ("vgrid", -0.1, False),
         ("vpv1", 1000, True),
         ("vpv1", 1000.1, False),
         ("vbattery1", 999, True),
-        ("igrid", -200, True),
-        ("igrid", 200.1, False),
-        ("ibattery1", -400, True),
-        ("ibattery1", 400.5, False),
+        ("igrid", -75, True),
+        ("igrid", 75.1, False),
+        ("ibattery1", -375, True),
+        ("ibattery1", 375.5, False),
+        ("ipv1", 50, True),
+        ("ipv1", 50.1, False),
         ("fgrid", 0, True),
         ("fgrid", 0.5, False),
-        ("fgrid", 39.99, False),
-        ("fgrid", 40, True),
-        ("fgrid", 70, True),
-        ("fgrid", 70.01, False),
+        ("fgrid", 44.99, False),
+        ("fgrid", 45, True),
+        ("fgrid", 65, True),
+        ("fgrid", 65.01, False),
         ("temperature", -40, True),
         ("temperature", -40.1, False),
-        ("temperature", 120, True),
-        ("temperature", 120.1, False),
+        ("temperature", 110, True),
+        ("temperature", 110.1, False),
+        ("battery_temperature", -30, True),
+        ("battery_temperature", 80, True),
+        ("battery_temperature", 80.1, False),
         ("battery_soc", 0, True),
         ("battery_soc", 100, True),
         ("battery_soc", 101, False),
@@ -214,7 +225,7 @@ def test_temperature_step_needs_confirmation() -> None:
     assert results[1].pending == {"temperature": 0}
     assert results[2].pending == {"temperature": 1}
     assert results[3].pending == {}
-    assert "step 30 > allowed 25" in results[1].rejections[0].detail
+    assert "step 30 > allowed 10" in results[1].rejections[0].detail
     assert "2/3" in results[2].rejections[0].detail
 
 
@@ -242,14 +253,15 @@ def test_out_of_range_value_drops_candidate() -> None:
     assert outputs == [40.0] * 5 + [70.0]
 
 
-def test_soc_step_but_not_soh() -> None:
+def test_soc_and_soh_steps() -> None:
     validator = make_validator()
     soc, soc_results = run(validator, "battery_soc", [50, 90, 50], T0)
-    soh, soh_results = run(validator, "battery_soh", [50, 90, 50], T0)
+    soh, soh_results = run(validator, "battery_soh", [98, 58, 98, 97], T0)
     assert soc == [50, 50, 50]
     assert reasons(soc_results) == [R.SPIKE]
-    assert soh == [50, 90, 50]
-    assert reasons(soh_results) == []
+    # State of health changes over months: a 40 % step is a corrupted value.
+    assert soh == [98, 98, 98, 97]
+    assert reasons(soh_results) == [R.SPIKE]
 
 
 def test_step_check_skipped_after_grace_period() -> None:
@@ -279,8 +291,8 @@ def test_confirm_polls_one_accepts_immediately() -> None:
     [
         # Clouds: PV swings between full and 5 % output from poll to poll.
         ("ppv", [9_800, 600, 10_200, 450, 14_900, 0, 13_000]),
-        # Battery switches from full charge to full discharge.
-        ("pbattery1", [-9_500, -9_400, 9_800, 10_000, -10_000]),
+        # Battery switches from charge to discharge (within its 15 kW limit).
+        ("pbattery1", [-7_000, -6_900, 7_400, 7_500, -7_000]),
         # Kettle and oven on the grid connection.
         ("active_power", [300, 9_000, 15_000, 200, -8_000]),
         ("house_consumption", [400, 11_000, 350]),
