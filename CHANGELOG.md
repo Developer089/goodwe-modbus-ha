@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2 — 2026-12-18
+
+- Operation mode keeps a selected eco charge or eco discharge option while the inverter reads it back as plain eco (eco mode power 0, which automations set to pause charging), and restores it after a restart, as the classic integration kept it. Before, such a write raised a read-back error and the option changed to eco, so automations with the condition "selected option is eco charge" stopped matching.
+
 ## 0.2.1 — 2026-12-18
 
 - Inverter controls accept off-step values like the classic integration: the range is checked and the integer part is written (automations that set eco mode power to 0.1 to stop charging work again). Before, such a value was refused.

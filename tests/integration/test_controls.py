@@ -13,13 +13,14 @@ from goodwe.exceptions import InverterError
 from goodwe.inverter import EMSMode
 import pytest
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
+    mock_restore_cache,
 )
 
 from custom_components.goodwe_modbus.const import DOMAIN
@@ -134,6 +135,9 @@ class FakeSettings:
             if mode in (OperationMode.ECO_CHARGE, OperationMode.ECO_DISCHARGE):
                 sign = -1 if mode is OperationMode.ECO_CHARGE else 1
                 self.eco = FakeEcoMode(sign * power, soc)
+                if power == 0:
+                    # goodwe reads an eco schedule with power 0 back as plain eco
+                    self.mode = OperationMode.ECO
 
     async def get_ems(self) -> EMSMode:
         return self.ems
@@ -436,11 +440,16 @@ async def test_operation_mode_and_eco_parameters(
     assert settings.writes == [("operation_mode", (OperationMode.ECO_DISCHARGE, 15, 100))]
 
     # Automations stop charging with eco power 0.1: shown as set, applied as 0.
+    # The inverter then reports plain eco; the selected option stays, as in the
+    # classic integration, and no read-back error is raised.
     settings.writes.clear()
     await _set_number(hass, "eco_mode_power", 0.1)
     assert settings.writes == [("operation_mode", (OperationMode.ECO_DISCHARGE, 0, 100))]
+    assert settings.mode is OperationMode.ECO
     assert _state(hass, "number", "eco_mode_power") == "0.1"
+    assert hass.states.get(select).state == "eco_discharge"
     await _set_number(hass, "eco_mode_power", 15)
+    assert hass.states.get(select).state == "eco_discharge"
 
     settings.writes.clear()
     await hass.services.async_call(
@@ -539,3 +548,28 @@ async def test_legacy_names(
     assert export.attributes["friendly_name"] == "GoodWe Grid export limit"
     switch = hass.states.get(_eid(hass, "switch", "grid_export_limit_switch"))
     assert switch.attributes["friendly_name"] == "GoodWe Grid export limit switch"
+
+
+async def test_eco_option_restored_when_inverter_reports_eco(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_connect: AsyncMock,
+    settings: FakeSettings,
+) -> None:
+    """After a restart a paused eco charge (read as eco) keeps its option."""
+    settings.mode = OperationMode.ECO
+    registry = er.async_get(hass)
+    mock_config_entry.add_to_hass(hass)
+    registry.async_get_or_create(
+        "select",
+        DOMAIN,
+        f"{SERIAL}-operation_mode",
+        suggested_object_id="goodwe_operation_mode",
+        config_entry=mock_config_entry,
+    )
+    mock_restore_cache(hass, [State("select.goodwe_operation_mode", "eco_charge")])
+    hass.config_entries.async_update_entry(mock_config_entry, options={"controls_enabled": True})
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("select.goodwe_operation_mode").state == "eco_charge"
+    assert settings.writes == []
