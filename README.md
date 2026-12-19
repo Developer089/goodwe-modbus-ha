@@ -7,10 +7,17 @@ Local integration for GoodWe inverters, **read-only by default**, with validatio
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/)
 [![Integration](https://img.shields.io/badge/type-local__polling-brightgreen.svg)](https://www.home-assistant.io/integrations/goodwe/)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00.svg?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/developer089)
+[![SolarML pilot](https://img.shields.io/badge/SolarML-join%20the%20pilot-F7B500.svg)](https://solarml.cz/en/pilot?utm_source=github&utm_medium=readme&utm_campaign=goodwe)
 
 > **Early development version — not yet tested on real hardware.** The families below describe library coverage, not verified compatibility with this integration. Reports with diagnostics are welcome. Requires **Home Assistant 2026.1 or newer**.
 
 This is a custom repository: add it by link using the steps below.
+
+## Smarter control with SolarML (pilot program)
+
+SolarML is an add-on for Home Assistant that plans and controls your battery, inverter, EV charger and water heating from the PV forecast, your household consumption and electricity prices. It works with this integration directly: for ET-family inverters (ET, EH, BT, BH) it reads the measurements from this integration's entities and drives the battery through [EMS mode](#ems-mode-for-external-control) — charging from the grid, holding the battery and selling from the battery to the grid (selling needs the `general` operation mode). This integration stays fully usable without SolarML.
+
+We're looking for pilot testers with GoodWe inverters. **[Join the pilot →](https://solarml.cz/en/pilot?utm_source=github&utm_medium=readme&utm_campaign=goodwe)**
 
 ## Why another GoodWe integration?
 
