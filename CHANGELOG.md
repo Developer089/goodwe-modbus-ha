@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.6 — 2026-12-19
+
+EMS mode for an external energy manager (for example SolarML):
+
+- **EMS mode lease** (new option, minutes, off by default): a forced EMS mode (anything but auto) that nobody sets again within the lease is switched back to auto, so the battery does not keep charging from or discharging to the grid after the controller stops. Setting the EMS mode or its power again renews the lease. A forced mode found at startup or set from another app gets one lease from the moment it is read; a failed switch back is tried again every 30 s. The select shows the end in the attribute `lease_expires`.
+- EMS mode and EMS power limit are written only when the inverter holds another value: setting the same value reads the inverter and writes nothing (no needless write to its memory).
+- `homeassistant.update_entity` on a control reads its setting from the inverter at once. Before, it only wrote the cached state again, which proved nothing. A failed read writes no new state.
+
 ## 0.2.5 — 2026-12-18
 
 Cross-checks no longer discard valid polls. On a real GW10K-ET about one poll in six was discarded at night:
