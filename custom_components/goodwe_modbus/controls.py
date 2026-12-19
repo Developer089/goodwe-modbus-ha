@@ -73,6 +73,9 @@ class GoodWeControls:
         self.ems_lease = ems_lease if ems_lease > timedelta(0) else None
         self.ems_lease_until: datetime | None = None
         self.ems_mode_entity: Any = None
+        self.ems_power_entity: Any = None
+        # After a lease expired: the EMS power still has to go back to 0.
+        self.ems_zero_power_pending = False
         # One write (with its read-back) at a time; the library serializes requests.
         self.lock = asyncio.Lock()
         # Parameters of the eco charge/discharge modes. Like the classic integration,
@@ -122,6 +125,8 @@ class GoodWeControls:
         Called after every successful set, also one that wrote nothing because the
         inverter already had the value.
         """
+        if option not in (None, EMS_AUTO):
+            self.ems_zero_power_pending = False  # a new forced mode needs its power
         if self.ems_lease is None:
             return
         self.ems_lease_until = (
@@ -140,20 +145,30 @@ class GoodWeControls:
             self.ems_lease_until = dt_util.utcnow() + self.ems_lease
 
     async def async_check_ems_lease(self) -> None:
-        """Switch an expired forced EMS mode back to auto (tried again next tick)."""
+        """Switch an expired forced EMS mode back to auto and its power to 0
+        (each step tried again on the next tick until it succeeds)."""
         until = self.ems_lease_until
         entity = self.ems_mode_entity
-        if until is None or entity is None or dt_util.utcnow() < until:
-            return
-        _LOGGER.warning(
-            "EMS mode %s was not renewed within %s: switching it back to auto",
-            entity.current_option,
-            self.ems_lease,
-        )
-        try:
-            await entity.async_expire_lease()
-        except HomeAssistantError as err:
-            _LOGGER.warning("Switching the EMS mode back to auto failed: %s", err)
+        if until is not None and entity is not None and dt_util.utcnow() >= until:
+            _LOGGER.warning(
+                "EMS mode %s was not renewed within %s: switching it back to auto",
+                entity.current_option,
+                self.ems_lease,
+            )
+            try:
+                await entity.async_expire_lease()
+            except HomeAssistantError as err:
+                _LOGGER.warning("Switching the EMS mode back to auto failed: %s", err)
+                return
+            self.ems_zero_power_pending = True
+        power = self.ems_power_entity
+        if self.ems_zero_power_pending and power is not None:
+            try:
+                await power.async_zero_after_lease()
+            except HomeAssistantError as err:
+                _LOGGER.warning("Setting the EMS power back to 0 failed: %s", err)
+                return
+            self.ems_zero_power_pending = False
 
 
 class GoodWeControlEntity(Entity):
@@ -177,11 +192,30 @@ class GoodWeControlEntity(Entity):
         self._attr_unique_id = f"{serial}-{key}"
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, serial)})
         self._last_refresh: datetime = dt_util.utcnow()
+        # Time of the last read someone asked for (update_entity or a write).
+        self._read_at: datetime | None = None
 
     @property
     def refresh_interval(self) -> timedelta | None:
         """Return how often the setting is re-read, or None for never."""
         return CONTROL_REFRESH_INTERVAL
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """``read_at``: when the inverter was last read on request.
+
+        Home Assistant serves an unchanged state with the ``last_reported`` of its
+        first serialization, so a caller that asks ``update_entity`` for proof would
+        see no new sample when the value did not change. The time of the read
+        changes the state on every requested read (and only then: the periodic
+        refresh leaves it, so the recorder gets no extra rows every few minutes).
+        """
+        if self._read_at is None:
+            return None
+        return {"read_at": self._read_at.isoformat()}
+
+    def _mark_read(self) -> None:
+        self._read_at = self._last_refresh = dt_util.utcnow()
 
     def refresh_due(self, now: datetime) -> bool:
         """Return True if the setting should be read again."""
@@ -218,6 +252,7 @@ class GoodWeControlEntity(Entity):
         async with self._controls.lock:
             self._last_refresh = dt_util.utcnow()
             await self._async_read()
+            self._mark_read()
 
     async def _async_read(self) -> None:
         """Read the current setting into the entity attributes."""
@@ -253,7 +288,7 @@ class GoodWeControlEntity(Entity):
                 actual = read_back()
                 if actual == requested:
                     break
-            self._last_refresh = dt_util.utcnow()
+            self._mark_read()
             self.async_write_ha_state()
             if actual != requested:
                 raise HomeAssistantError(
@@ -284,7 +319,7 @@ class GoodWeControlEntity(Entity):
                     translation_placeholders={"entity": self._key, "error": str(err)},
                 ) from err
             if read_back() == requested:
-                self._last_refresh = dt_util.utcnow()
+                self._mark_read()
                 self.async_write_ha_state()
                 return False
         await self._async_write(write, requested, read_back)

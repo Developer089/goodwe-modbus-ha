@@ -215,10 +215,11 @@ class GoodWeEmsModeSelect(GoodWeControlEntity, SelectEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
         """When an active lease ends (only with the lease option on)."""
-        if self._controls.ems_lease is None:
-            return None
-        until = self._controls.ems_lease_until
-        return {"lease_expires": until.isoformat() if until else None}
+        attrs = dict(super().extra_state_attributes or {})
+        if self._controls.ems_lease is not None:
+            until = self._controls.ems_lease_until
+            attrs["lease_expires"] = until.isoformat() if until else None
+        return attrs or None
 
     async def _async_read(self) -> None:
         mode = await self._controls.inverter.get_ems_mode()
@@ -238,7 +239,7 @@ class GoodWeEmsModeSelect(GoodWeControlEntity, SelectEntity):
     async def async_expire_lease(self) -> None:
         """Switch a forced mode whose lease expired back to auto."""
         inverter = self._controls.inverter
-        await self._async_write(
+        await self._async_write_if_changed(
             lambda: inverter.set_ems_mode(EMSMode.AUTO),
             "auto",
             lambda: self._attr_current_option,

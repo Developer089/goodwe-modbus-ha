@@ -253,6 +253,28 @@ class GoodWeNumberEntity(GoodWeControlEntity, NumberEntity):
             self._attr_translation_key = None
             self._attr_name = None
 
+    async def async_added_to_hass(self) -> None:
+        """Register the EMS power with the controls (reset to 0 after a lease)."""
+        await super().async_added_to_hass()
+        if self.entity_description.key == "ems_power_limit":
+            self._controls.ems_power_entity = self
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Unregister the EMS power."""
+        await super().async_will_remove_from_hass()
+        if self._controls.ems_power_entity is self:
+            self._controls.ems_power_entity = None
+
+    async def async_zero_after_lease(self) -> None:
+        """Set the EMS power back to 0 after the lease of its mode expired
+        (written only if the inverter holds another value)."""
+        inverter = self._controls.inverter
+        setter = self.entity_description.setter
+        assert setter is not None
+        await self._async_write_if_changed(
+            lambda: setter(inverter, 0), 0, lambda: int(self._attr_native_value or 0)
+        )
+
     @property
     def refresh_interval(self) -> timedelta | None:
         """Eco-mode parameters are kept as set, like the classic integration."""
@@ -301,6 +323,7 @@ class GoodWeNumberEntity(GoodWeControlEntity, NumberEntity):
                 lambda: int(self._attr_native_value or 0),
             )
             ems = self._controls.ems_mode_entity
+            self._controls.ems_zero_power_pending = False  # a caller set the power
             self._controls.ems_renewed(ems.current_option if ems is not None else None)
             return
         await self._async_write(

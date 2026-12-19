@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.7 — 2026-12-19
+
+Fixes from the first test on a GW10K-ET:
+
+- **The EMS power goes back to 0 when a lease expires.** Before, only the mode went back to auto and the power limit kept the last value (for example 1000 W). A failed reset is tried again every 30 s; a caller that sets a new forced mode or power in the meantime cancels it.
+- **A requested read always gives a new state.** Home Assistant serves an unchanged state with the `last_reported` of its first serialization, so `homeassistant.update_entity` (or setting the value the inverter already holds) left no trace a caller could check. Control entities now carry the attribute `read_at`, the time of the last read requested by `update_entity` or a write. The periodic refresh leaves it alone, so the recorder gets no extra rows.
+- The manifest test checks the current version.
+
 ## 0.2.6 — 2026-12-19
 
 EMS mode for an external energy manager (for example SolarML):

@@ -710,8 +710,9 @@ async def test_ems_lease_renewed_and_expired(
     await _tick(hass, freezer, timedelta(minutes=25))
     assert settings.writes == []
     await _tick(hass, freezer, timedelta(minutes=6))
-    assert settings.writes == [("ems_mode", EMSMode.AUTO)]
+    assert settings.writes == [("ems_mode", EMSMode.AUTO), ("ems_power_limit", 0)]
     assert _state(hass, "select", "ems_mode") == "auto"
+    assert _state(hass, "number", "ems_power_limit") == "0.0"
     assert hass.states.get(_eid(hass, "select", "ems_mode")).attributes["lease_expires"] is None
 
     settings.writes.clear()
@@ -758,3 +759,97 @@ async def test_ems_lease_failed_switch_back_is_retried(
     settings.fail = False
     await _tick(hass, freezer, timedelta(seconds=31))
     assert settings.writes == [("ems_mode", EMSMode.AUTO)]
+
+
+async def test_update_entity_of_an_unchanged_value_gives_a_new_state(
+    hass: HomeAssistant,
+    controls_entry: MockConfigEntry,
+    settings: FakeSettings,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A requested read changes ``read_at``: a caller sees a new sample even when the
+    value did not change (Home Assistant keeps the old ``last_reported`` otherwise)."""
+    assert await async_setup_component(hass, "homeassistant", {})
+    eid = _eid(hass, "select", "ems_mode")
+    stamps = []
+    for _ in range(2):
+        freezer.tick(timedelta(seconds=5))
+        await hass.services.async_call(
+            "homeassistant", "update_entity", {"entity_id": eid}, blocking=True
+        )
+        state = hass.states.get(eid)
+        assert state.state == "auto"
+        stamps.append((state.attributes["read_at"], state.last_updated))
+    assert stamps[0][0] != stamps[1][0] and stamps[0][1] < stamps[1][1]
+    assert settings.writes == []
+
+
+async def test_a_set_of_the_same_value_gives_a_new_state(
+    hass: HomeAssistant,
+    controls_entry: MockConfigEntry,
+    settings: FakeSettings,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Setting the value the inverter holds writes nothing, but proves the read."""
+    eid = _eid(hass, "number", "ems_power_limit")
+    await _set_number(hass, "ems_power_limit", 0)
+    first = hass.states.get(eid)
+    freezer.tick(timedelta(seconds=5))
+    await _set_number(hass, "ems_power_limit", 0)
+    second = hass.states.get(eid)
+    assert settings.writes == []
+    assert first.attributes["read_at"] != second.attributes["read_at"]
+    assert second.last_updated > first.last_updated
+
+
+async def test_the_periodic_refresh_does_not_touch_read_at(
+    hass: HomeAssistant,
+    controls_entry: MockConfigEntry,
+    settings: FakeSettings,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Only requested reads change the state; the refresh adds no recorder rows."""
+    eid = _eid(hass, "select", "ems_mode")
+    before = hass.states.get(eid)
+    await _tick(hass, freezer, timedelta(hours=1))
+    after = hass.states.get(eid)
+    assert after.last_updated == before.last_updated
+    assert "read_at" not in after.attributes
+
+
+async def test_ems_lease_power_reset_is_retried_and_cancelled_by_a_new_mode(
+    hass: HomeAssistant,
+    lease_entry: MockConfigEntry,
+    settings: FakeSettings,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A failed reset of the power is tried again; a new forced mode cancels it."""
+    await _set_number(hass, "ems_power_limit", 2000)
+    await _select_ems(hass, "export_ac")
+    settings.writes.clear()
+    original = settings.write_setting
+
+    async def failing(setting: str, value: Any) -> None:
+        if setting == "ems_power_limit":
+            raise InverterError("timeout")
+        await original(setting, value)
+
+    lease_entry.runtime_data.inverter.write_setting.side_effect = failing
+    await _tick(hass, freezer, timedelta(minutes=31))
+    assert settings.writes == [("ems_mode", EMSMode.AUTO)]
+    assert _state(hass, "number", "ems_power_limit") == "2000.0"
+    lease_entry.runtime_data.inverter.write_setting.side_effect = original
+    await _tick(hass, freezer, timedelta(seconds=31))
+    assert settings.writes == [("ems_mode", EMSMode.AUTO), ("ems_power_limit", 0)]
+
+    # expired again, the reset fails, then a caller sets a new forced mode: kept
+    await _set_number(hass, "ems_power_limit", 1500)
+    await _select_ems(hass, "import_ac")
+    lease_entry.runtime_data.inverter.write_setting.side_effect = failing
+    await _tick(hass, freezer, timedelta(minutes=31))
+    lease_entry.runtime_data.inverter.write_setting.side_effect = original
+    settings.writes.clear()
+    await _select_ems(hass, "import_ac")
+    await _tick(hass, freezer, timedelta(seconds=31))
+    assert ("ems_power_limit", 0) not in settings.writes
+    assert _state(hass, "number", "ems_power_limit") == "1500.0"
