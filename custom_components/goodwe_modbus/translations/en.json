@@ -79,7 +79,8 @@
           "grace_period": "Grace period when offline",
           "zero_power_when_offline": "Report 0 W when the inverter is offline",
           "legacy_compat": "Compatibility with the classic GoodWe integration",
-          "controls_enabled": "Inverter controls (writes settings)"
+          "controls_enabled": "Inverter controls (writes settings)",
+          "ems_lease": "EMS mode lease (0 = off)"
         },
         "data_description": {
           "scan_interval": "Seconds between reads (5–300).",
@@ -93,7 +94,8 @@
           "grace_period": "Seconds the last values stay available after the inverter stops answering. Must be at least twice the polling interval. Energy counters always keep their last value.",
           "zero_power_when_offline": "PV, AC and backup power sensors show 0 W instead of unavailable after the grace period (e.g. at night).",
           "legacy_compat": "Use the sensor names, icons and state classes of the classic GoodWe integration, so entities taken over from it keep their long-term statistics. Validation is unchanged.",
-          "controls_enabled": "Creates the numbers, selects, switches and buttons of the classic GoodWe integration. Off by default: without it the integration only reads. Settings are written only when you or an automation change them, then read back."
+          "controls_enabled": "Creates the numbers, selects, switches and buttons of the classic GoodWe integration. Off by default: without it the integration only reads. Settings are written only when you or an automation change them, then read back.",
+          "ems_lease": "Minutes. A forced EMS mode (anything but auto) that nobody sets again within this time is switched back to auto, so a controller that stops (for example SolarML) does not leave the battery charging or discharging. Setting the same EMS mode or power again renews the lease without writing to the inverter. 0 = off: the EMS mode stays until it is changed."
         }
       }
     },

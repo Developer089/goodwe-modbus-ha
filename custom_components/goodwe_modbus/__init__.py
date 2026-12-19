@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 import logging
 
 import goodwe
@@ -17,6 +18,7 @@ from .const import (
     CONF_COMM_ADDR,
     CONF_CONTROLS_ENABLED,
     CONF_DETECTED_FAMILY,
+    CONF_EMS_LEASE,
     CONF_FAMILY,
     CONF_LEGACY_COMPAT,
     CONF_RETRIES,
@@ -24,6 +26,7 @@ from .const import (
     CONTROL_PLATFORMS,
     DEFAULT_COMM_ADDR,
     DEFAULT_CONTROLS_ENABLED,
+    DEFAULT_EMS_LEASE,
     DEFAULT_LEGACY_COMPAT,
     DEFAULT_RETRIES,
     DEFAULT_TIMEOUT,
@@ -120,7 +123,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: GoodWeModbusConfigEntry)
         inverter,
         serial=serial,
         legacy=legacy,
-        controls=GoodWeControls(hass, inverter) if with_controls else None,
+        controls=(
+            GoodWeControls(
+                hass,
+                inverter,
+                ems_lease=timedelta(minutes=int(options.get(CONF_EMS_LEASE, DEFAULT_EMS_LEASE))),
+            )
+            if with_controls
+            else None
+        ),
         platforms=entry_platforms(entry),
     )
 

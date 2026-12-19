@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from goodwe import OperationMode
 from goodwe.inverter import EMSMode
@@ -179,7 +180,12 @@ class GoodWeOperationModeSelect(GoodWeControlEntity, SelectEntity, RestoreEntity
 
 
 class GoodWeEmsModeSelect(GoodWeControlEntity, SelectEntity):
-    """EMS mode."""
+    """EMS mode.
+
+    The mode is written only when the inverter holds another one. Every set,
+    also one that writes nothing, renews the EMS mode lease (option
+    ``ems_lease``): a forced mode nobody renews in time is switched back to auto.
+    """
 
     def __init__(
         self,
@@ -194,14 +200,48 @@ class GoodWeEmsModeSelect(GoodWeControlEntity, SelectEntity):
         self.entity_description = EMS_MODE
         self._attr_current_option = current
 
+    async def async_added_to_hass(self) -> None:
+        """Register for the lease; a forced mode found at setup gets one lease."""
+        await super().async_added_to_hass()
+        self._controls.ems_mode_entity = self
+        self._controls.ems_observed(self._attr_current_option)
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Stop the lease checks of this entity."""
+        await super().async_will_remove_from_hass()
+        if self._controls.ems_mode_entity is self:
+            self._controls.ems_mode_entity = None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """When an active lease ends (only with the lease option on)."""
+        if self._controls.ems_lease is None:
+            return None
+        until = self._controls.ems_lease_until
+        return {"lease_expires": until.isoformat() if until else None}
+
     async def _async_read(self) -> None:
         mode = await self._controls.inverter.get_ems_mode()
         self._attr_current_option = mode.name.lower() if mode is not None else None
+        self._controls.ems_observed(self._attr_current_option)
 
     async def async_select_option(self, option: str) -> None:
-        """Set the EMS mode."""
+        """Set the EMS mode (written only on a change) and renew the lease."""
         mode = EMS_OPTIONS[option]
         inverter = self._controls.inverter
-        await self._async_write(
+        await self._async_write_if_changed(
             lambda: inverter.set_ems_mode(mode), option, lambda: self._attr_current_option
         )
+        self._controls.ems_renewed(option)
+        self.async_write_ha_state()
+
+    async def async_expire_lease(self) -> None:
+        """Switch a forced mode whose lease expired back to auto."""
+        inverter = self._controls.inverter
+        await self._async_write(
+            lambda: inverter.set_ems_mode(EMSMode.AUTO),
+            "auto",
+            lambda: self._attr_current_option,
+        )
+        self._controls.ems_renewed("auto")
+        self.async_write_ha_state()

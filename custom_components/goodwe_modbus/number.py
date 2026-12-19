@@ -293,6 +293,16 @@ class GoodWeNumberEntity(GoodWeControlEntity, NumberEntity):
             await self._async_set_eco_parameter(target, value)
             return
         inverter = self._controls.inverter
+        if desc.key == "ems_power_limit":
+            # Written only on a change; renews the lease of the EMS mode it powers.
+            await self._async_write_if_changed(
+                lambda: desc.setter(inverter, target),
+                target,
+                lambda: int(self._attr_native_value or 0),
+            )
+            ems = self._controls.ems_mode_entity
+            self._controls.ems_renewed(ems.current_option if ems is not None else None)
+            return
         await self._async_write(
             lambda: desc.setter(inverter, target),
             target,

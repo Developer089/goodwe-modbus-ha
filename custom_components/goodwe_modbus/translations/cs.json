@@ -79,7 +79,8 @@
           "grace_period": "Doba tolerance výpadku",
           "zero_power_when_offline": "Hlásit 0 W, když je střídač offline",
           "legacy_compat": "Kompatibilita s klasickou integrací GoodWe",
-          "controls_enabled": "Ovládání střídače (zápis nastavení)"
+          "controls_enabled": "Ovládání střídače (zápis nastavení)",
+          "ems_lease": "Pronájem EMS režimu (0 = vypnuto)"
         },
         "data_description": {
           "scan_interval": "Počet sekund mezi čteními (5–300).",
@@ -93,7 +94,8 @@
           "grace_period": "Počet sekund, po které zůstanou poslední hodnoty dostupné, když střídač přestane odpovídat. Musí být alespoň dvojnásobek intervalu čtení. Čítače energie si vždy ponechají poslední hodnotu.",
           "zero_power_when_offline": "Senzory výkonu FV, AC a záložního výstupu ukazují po uplynutí tolerance 0 W místo nedostupné (např. v noci).",
           "legacy_compat": "Použije názvy senzorů, ikony a třídy stavu jako klasická integrace GoodWe, aby převzaté entity zachovaly dlouhodobé statistiky. Ověřování hodnot se nemění.",
-          "controls_enabled": "Vytvoří čísla, výběry, přepínače a tlačítka jako klasická integrace GoodWe. Výchozí stav je vypnuto: integrace pak jen čte. Nastavení se zapíše jen při změně uživatelem nebo automatizací a hned se přečte zpět."
+          "controls_enabled": "Vytvoří čísla, výběry, přepínače a tlačítka jako klasická integrace GoodWe. Výchozí stav je vypnuto: integrace pak jen čte. Nastavení se zapíše jen při změně uživatelem nebo automatizací a hned se přečte zpět.",
+          "ems_lease": "Minuty. Vynucený EMS režim (cokoli kromě auto), který nikdo v této době znovu nenastaví, se vrátí na auto. Když řídicí systém (např. SolarML) přestane řídit, baterie tak nezůstane nabíjet ani vybíjet. Opětovné nastavení stejného EMS režimu nebo výkonu pronájem obnoví a do střídače nic nezapíše. 0 = vypnuto: EMS režim platí, dokud ho někdo nezmění."
         }
       }
     },

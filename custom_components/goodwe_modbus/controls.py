@@ -50,6 +50,8 @@ READBACK_ATTEMPTS: Final = 4
 READBACK_DELAY_S: Final = 2.0
 REFRESH_TICK: Final = timedelta(seconds=30)
 
+EMS_AUTO: Final = "auto"
+
 # Exceptions raised by the library for unsupported settings or bad answers.
 READ_ERRORS: Final = (InverterError, ValueError, TimeoutError, OSError)
 
@@ -57,10 +59,20 @@ READ_ERRORS: Final = (InverterError, ValueError, TimeoutError, OSError)
 class GoodWeControls:
     """Per-entry control state shared by the control platforms."""
 
-    def __init__(self, hass: HomeAssistant, inverter: goodwe.Inverter) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        inverter: goodwe.Inverter,
+        *,
+        ems_lease: timedelta = timedelta(0),
+    ) -> None:
         """Initialize."""
         self.hass = hass
         self.inverter = inverter
+        # EMS mode lease (0 = off): a forced EMS mode not renewed in time goes to auto.
+        self.ems_lease = ems_lease if ems_lease > timedelta(0) else None
+        self.ems_lease_until: datetime | None = None
+        self.ems_mode_entity: Any = None
         # One write (with its read-back) at a time; the library serializes requests.
         self.lock = asyncio.Lock()
         # Parameters of the eco charge/discharge modes. Like the classic integration,
@@ -100,6 +112,48 @@ class GoodWeControls:
         for entity in list(self._entities):
             if entity.refresh_due(now):
                 await entity.async_refresh()
+        await self.async_check_ems_lease()
+
+    # -- EMS mode lease ---------------------------------------------------------
+    @callback
+    def ems_renewed(self, option: str | None) -> None:
+        """A caller set the EMS mode (or its power): the lease starts again.
+
+        Called after every successful set, also one that wrote nothing because the
+        inverter already had the value.
+        """
+        if self.ems_lease is None:
+            return
+        self.ems_lease_until = (
+            None if option in (None, EMS_AUTO) else dt_util.utcnow() + self.ems_lease
+        )
+
+    @callback
+    def ems_observed(self, option: str | None) -> None:
+        """The EMS mode was read. A forced mode nobody leased (set in another app,
+        or left over from before a restart) gets one lease from now; auto ends it."""
+        if self.ems_lease is None:
+            return
+        if option in (None, EMS_AUTO):
+            self.ems_lease_until = None
+        elif self.ems_lease_until is None:
+            self.ems_lease_until = dt_util.utcnow() + self.ems_lease
+
+    async def async_check_ems_lease(self) -> None:
+        """Switch an expired forced EMS mode back to auto (tried again next tick)."""
+        until = self.ems_lease_until
+        entity = self.ems_mode_entity
+        if until is None or entity is None or dt_util.utcnow() < until:
+            return
+        _LOGGER.warning(
+            "EMS mode %s was not renewed within %s: switching it back to auto",
+            entity.current_option,
+            self.ems_lease,
+        )
+        try:
+            await entity.async_expire_lease()
+        except HomeAssistantError as err:
+            _LOGGER.warning("Switching the EMS mode back to auto failed: %s", err)
 
 
 class GoodWeControlEntity(Entity):
@@ -152,6 +206,19 @@ class GoodWeControlEntity(Entity):
             return
         self.async_write_ha_state()
 
+    async def async_update(self) -> None:
+        """Read the setting from the inverter now (``homeassistant.update_entity``).
+
+        A caller that wants proof of what the inverter holds (for example after a
+        write) gets a state written only after a successful read; a failed read
+        raises and leaves the state as it was.
+        """
+        if self.refresh_interval is None:
+            return  # nothing to read (a button, an eco-mode parameter)
+        async with self._controls.lock:
+            self._last_refresh = dt_util.utcnow()
+            await self._async_read()
+
     async def _async_read(self) -> None:
         """Read the current setting into the entity attributes."""
         raise NotImplementedError
@@ -198,6 +265,30 @@ class GoodWeControlEntity(Entity):
                         "actual": str(actual),
                     },
                 )
+
+    async def _async_write_if_changed(
+        self, write: Callable[[], Awaitable[Any]], requested: Any, read_back: Callable[[], Any]
+    ) -> bool:
+        """Like :meth:`_async_write`, but read the setting first and write only
+        when the inverter holds another value (no needless write to its memory).
+
+        Returns True if something was written.
+        """
+        async with self._controls.lock:
+            try:
+                await self._async_read()
+            except READ_ERRORS as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="readback_failed",
+                    translation_placeholders={"entity": self._key, "error": str(err)},
+                ) from err
+            if read_back() == requested:
+                self._last_refresh = dt_util.utcnow()
+                self.async_write_ha_state()
+                return False
+        await self._async_write(write, requested, read_back)
+        return True
 
     async def _async_reread_quietly(self) -> None:
         try:

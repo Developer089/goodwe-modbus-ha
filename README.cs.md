@@ -97,6 +97,7 @@ U integrace otevřete **Konfigurovat / Configure**. Po uložení se integrace zn
 | Hlásit 0 W, když je střídač offline | Vypnuto | Po uplynutí doby tolerance může výkon FV/AC/UPS ukazovat 0 místo nedostupnosti. Nemění výkon baterie či sítě ani čítače energie. |
 | Kompatibilita s klasickou integrací GoodWe | Vypnuto | Pro přechod z integrace `goodwe`: anglické názvy z knihovny, ikony, kategorie a třídy stavu jako tam, takže přejmenované entity zachovají dlouhodobé statistiky. Ověřování hodnot se nemění. |
 | Ovládání střídače | Vypnuto | Čísla, výběry, přepínače a tlačítka klasické integrace, která zapisují nastavení měniče. Viz [Ovládání střídače](#ovládání-střídače). |
+| Pronájem EMS režimu | 0 (vypnuto) | 0–1440 min. Vynucený EMS režim, který v této době nikdo znovu nenastaví, se vrátí na auto. Viz [EMS režim pro externí řízení](#ems-režim-pro-externí-řízení). |
 
 Podrobnosti a doporučený postup najdete v [návodu ke kontrole dat](docs/data-validation.md#česky).
 
@@ -124,6 +125,15 @@ Volba **Ovládání střídače** (ve výchozím stavu vypnutá) přidá ovláda
 - Po každém zápisu se nastavení přečte zpět a entita ukáže přečtenou hodnotu. Neúspěšný zápis, neúspěšné zpětné čtení nebo jiná hodnota skončí chybou volání služby (i v záznamu automatizace).
 - Nastavení se znovu čte každých 5 minut (rychlé nabíjení každých 30 s, dokud je zapnuté). Neúspěšné čtení ponechá poslední hodnotu. Odmítnuté čtení senzorů ovládání nikdy nezmění.
 - Výkon a stav nabití v ekonomickém režimu jsou parametry jako v klasické integraci: použijí se při výběru režimu ekonomického nabíjení nebo vybíjení, případně hned, pokud je takový režim aktivní.
+
+### EMS režim pro externí řízení
+
+Správce energie (např. SolarML) může řídit baterii přes **EMS režim** a **výkonový limit EMS**, aniž by měnil provozní režim nebo ekonomické sloty: `auto` (vlastní spotřeba), `import_ac` (nabíjení ze sítě výkonem z limitu ve W), `conserve` (baterie se nevybíjí, FVE ji smí nabíjet) a `export_ac` (vybíjení do sítě výkonem z limitu). Pro takové řízení platí:
+
+- EMS režim a výkonový limit EMS se zapíšou jen tehdy, když má měnič jinou hodnotu. Nové nastavení stejné hodnoty měnič jen přečte a nic nezapíše.
+- `homeassistant.update_entity` na ovládací entitě hned přečte nastavení z měniče, takže volající má doklad, co měnič skutečně drží. Když čtení selže, nový stav se nezapíše.
+- S volbou **Pronájem EMS režimu** (minuty, ve výchozím stavu vypnuto) se vynucený EMS režim (cokoli kromě `auto`), který v této době nikdo znovu nenastaví, vrátí na `auto`. Nové nastavení EMS režimu nebo jeho výkonu pronájem obnoví a do měniče nic nezapíše. Vynucený režim nalezený po startu nebo nastavený z jiné aplikace (SolarGo, SEMS) dostane jeden pronájem od chvíle, kdy se přečte. Konec pronájmu ukazuje atribut `lease_expires` výběru EMS režimu. Pronájem běží v Home Assistantu: když se zastaví samotný Home Assistant, měnič zůstane v posledním režimu.
+- Výběr provozního režimu (obecný, eko, eko nabíjení …) nechá knihovnu zapsat také EMS režim `auto`. Automatizace, které mění provozní režim, proto ukončí EMS režim nastavený správcem energie.
 
 Ovládání je ve výchozím stavu vypnuté, protože mění chování měniče (dodávku do sítě, ochranu baterie, provozní režim). Zapněte ho jen tehdy, když ho potřebujete, a do jednoho měniče ať zapisuje jen jedna integrace.
 

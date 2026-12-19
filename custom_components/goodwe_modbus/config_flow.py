@@ -25,6 +25,7 @@ from .legacy import LEGACY_DOMAIN
 from .const import (
     CONF_COMM_ADDR,
     CONF_CONTROLS_ENABLED,
+    CONF_EMS_LEASE,
     CONF_DETECTED_FAMILY,
     CONF_FAMILY,
     CONF_FILTER_ENABLED,
@@ -42,6 +43,7 @@ from .const import (
     CONF_ZERO_POWER_WHEN_OFFLINE,
     DEFAULT_COMM_ADDR,
     DEFAULT_CONTROLS_ENABLED,
+    DEFAULT_EMS_LEASE,
     DEFAULT_FILTER_ENABLED,
     DEFAULT_GRACE_PERIOD,
     DEFAULT_GRID_MAX_POWER,
@@ -57,6 +59,7 @@ from .const import (
     DOMAIN,
     FAMILIES,
     FAMILY_AUTO,
+    MAX_EMS_LEASE,
     MAX_GRACE_PERIOD,
     MAX_GRID_MAX_POWER,
     MAX_MIDNIGHT_WINDOW,
@@ -345,6 +348,9 @@ def options_schema(options: dict[str, Any]) -> vol.Schema:
                 CONF_CONTROLS_ENABLED,
                 default=opt(CONF_CONTROLS_ENABLED, DEFAULT_CONTROLS_ENABLED),
             ): selector.BooleanSelector(),
+            vol.Required(
+                CONF_EMS_LEASE, default=opt(CONF_EMS_LEASE, DEFAULT_EMS_LEASE)
+            ): _number(0, MAX_EMS_LEASE, unit="min"),
         }
     )
 
@@ -364,6 +370,7 @@ def normalize_options(user_input: dict[str, Any]) -> tuple[dict[str, Any], str |
         CONF_ZERO_POWER_WHEN_OFFLINE: bool(user_input[CONF_ZERO_POWER_WHEN_OFFLINE]),
         CONF_LEGACY_COMPAT: bool(user_input[CONF_LEGACY_COMPAT]),
         CONF_CONTROLS_ENABLED: bool(user_input[CONF_CONTROLS_ENABLED]),
+        CONF_EMS_LEASE: int(user_input.get(CONF_EMS_LEASE, DEFAULT_EMS_LEASE)),
     }
     if options[CONF_GRACE_PERIOD] < 2 * options[CONF_SCAN_INTERVAL]:
         return options, "grace_too_short"

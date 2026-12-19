@@ -16,6 +16,7 @@ import pytest
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
 
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -592,3 +593,168 @@ async def test_mode_applied_with_delay(
     )
     assert hass.states.get(select).state == "general"
     assert len(settings.writes) == 1
+
+
+async def _select_ems(hass: HomeAssistant, option: str) -> None:
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": _eid(hass, "select", "ems_mode"), "option": option},
+        blocking=True,
+    )
+
+
+async def _tick(hass: HomeAssistant, freezer: FrozenDateTimeFactory, delta: timedelta) -> None:
+    freezer.tick(delta)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
+async def test_update_entity_reads_the_inverter(
+    hass: HomeAssistant, controls_entry: MockConfigEntry, settings: FakeSettings
+) -> None:
+    """homeassistant.update_entity reads the setting from the inverter now."""
+    assert await async_setup_component(hass, "homeassistant", {})
+    settings.ems = EMSMode.IMPORT_AC
+    settings.values["ems_power_limit"] = 2500
+    for domain, key in (("select", "ems_mode"), ("number", "ems_power_limit")):
+        await hass.services.async_call(
+            "homeassistant", "update_entity", {"entity_id": _eid(hass, domain, key)}, blocking=True
+        )
+    assert _state(hass, "select", "ems_mode") == "import_ac"
+    assert _state(hass, "number", "ems_power_limit") == "2500.0"
+    assert settings.writes == []
+
+
+async def test_update_entity_failure_keeps_state(
+    hass: HomeAssistant, controls_entry: MockConfigEntry, settings: FakeSettings
+) -> None:
+    """A failed read writes no new state (the caller sees no fresh sample)."""
+    assert await async_setup_component(hass, "homeassistant", {})
+    eid = _eid(hass, "number", "ems_power_limit")
+    before = hass.states.get(eid)
+    settings.fail = True
+    await hass.services.async_call(
+        "homeassistant", "update_entity", {"entity_id": eid}, blocking=True
+    )
+    after = hass.states.get(eid)
+    assert after.state == before.state
+    assert after.last_reported == before.last_reported
+
+
+async def test_ems_mode_and_power_written_only_on_change(
+    hass: HomeAssistant, controls_entry: MockConfigEntry, settings: FakeSettings
+) -> None:
+    """Setting the EMS mode or power the inverter already holds writes nothing."""
+    await _select_ems(hass, "auto")
+    await _set_number(hass, "ems_power_limit", 0)
+    assert settings.writes == []
+
+    await _set_number(hass, "ems_power_limit", 3000)
+    await _select_ems(hass, "import_ac")
+    assert settings.writes == [("ems_power_limit", 3000), ("ems_mode", EMSMode.IMPORT_AC)]
+    settings.writes.clear()
+    await _set_number(hass, "ems_power_limit", 3000)
+    await _select_ems(hass, "import_ac")
+    assert settings.writes == []
+    assert _state(hass, "select", "ems_mode") == "import_ac"
+
+
+async def test_ems_lease_off_by_default(
+    hass: HomeAssistant,
+    controls_entry: MockConfigEntry,
+    settings: FakeSettings,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Without the lease option a forced EMS mode stays until changed."""
+    await _select_ems(hass, "conserve")
+    settings.writes.clear()
+    await _tick(hass, freezer, timedelta(hours=3))
+    assert settings.writes == []
+    assert _state(hass, "select", "ems_mode") == "conserve"
+    assert "lease_expires" not in hass.states.get(_eid(hass, "select", "ems_mode")).attributes
+
+
+@pytest.fixture
+async def lease_entry(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_connect: AsyncMock,
+    settings: FakeSettings,
+) -> MockConfigEntry:
+    """Entry with the controls and a 30-minute EMS lease."""
+    await _setup(hass, mock_config_entry, {"controls_enabled": True, "ems_lease": 30})
+    return mock_config_entry
+
+
+async def test_ems_lease_renewed_and_expired(
+    hass: HomeAssistant,
+    lease_entry: MockConfigEntry,
+    settings: FakeSettings,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A renewed forced mode stays; one nobody renews goes back to auto."""
+    await _set_number(hass, "ems_power_limit", 3000)
+    await _select_ems(hass, "import_ac")
+    settings.writes.clear()
+    attrs = hass.states.get(_eid(hass, "select", "ems_mode")).attributes
+    assert attrs["lease_expires"] is not None
+
+    for _ in range(4):  # renewed every 15 minutes for an hour: nothing written
+        await _tick(hass, freezer, timedelta(minutes=15))
+        await _set_number(hass, "ems_power_limit", 3000)
+        await _select_ems(hass, "import_ac")
+    assert settings.writes == []
+    assert _state(hass, "select", "ems_mode") == "import_ac"
+
+    await _tick(hass, freezer, timedelta(minutes=25))
+    assert settings.writes == []
+    await _tick(hass, freezer, timedelta(minutes=6))
+    assert settings.writes == [("ems_mode", EMSMode.AUTO)]
+    assert _state(hass, "select", "ems_mode") == "auto"
+    assert hass.states.get(_eid(hass, "select", "ems_mode")).attributes["lease_expires"] is None
+
+    settings.writes.clear()
+    await _tick(hass, freezer, timedelta(hours=2))
+    assert settings.writes == []
+
+
+async def test_ems_lease_for_a_mode_found_at_setup(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_connect: AsyncMock,
+    settings: FakeSettings,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A forced mode left from before a restart (or set elsewhere) gets one lease."""
+    settings.ems = EMSMode.EXPORT_AC
+    await _setup(hass, mock_config_entry, {"controls_enabled": True, "ems_lease": 30})
+    await _tick(hass, freezer, timedelta(minutes=20))
+    assert settings.writes == []
+    await _tick(hass, freezer, timedelta(minutes=11))
+    assert settings.writes == [("ems_mode", EMSMode.AUTO)]
+
+
+async def test_ems_lease_failed_switch_back_is_retried(
+    hass: HomeAssistant,
+    lease_entry: MockConfigEntry,
+    settings: FakeSettings,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A failed write to auto is tried again on the next tick."""
+    await _select_ems(hass, "export_ac")
+    settings.writes.clear()
+    settings.fail = True
+    original = settings.set_ems
+
+    async def failing(mode: EMSMode, limit: int | None = None) -> None:
+        if settings.fail:
+            raise InverterError("timeout")
+        await original(mode, limit)
+
+    lease_entry.runtime_data.inverter.set_ems_mode.side_effect = failing
+    await _tick(hass, freezer, timedelta(minutes=31))
+    assert settings.writes == []
+    settings.fail = False
+    await _tick(hass, freezer, timedelta(seconds=31))
+    assert settings.writes == [("ems_mode", EMSMode.AUTO)]

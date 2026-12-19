@@ -97,6 +97,7 @@ Open the integration's **Configure** dialog. Saving options reloads it and prese
 | Report 0 W when the inverter is offline | Off | After the grace period, PV/AC/UPS power can show 0 instead of unavailable. Does not zero battery/grid power or energy counters. |
 | Compatibility with the classic GoodWe integration | Off | For a migration from the `goodwe` integration: English library names, icons, categories and state classes as there, so renamed entities keep their long-term statistics. Validation is unchanged. |
 | Inverter controls | Off | Numbers, selects, switches and buttons of the classic integration that write inverter settings. See [Inverter controls](#inverter-controls). |
+| EMS mode lease | 0 (off) | 0–1440 min. A forced EMS mode that nobody sets again within this time goes back to auto. See [EMS mode for external control](#ems-mode-for-external-control). |
 
 Details and tuning examples: [Data validation](docs/data-validation.md).
 
@@ -124,6 +125,15 @@ The option **Inverter controls** (off by default) adds the controls of the class
 - After each write the setting is read back and the entity shows the value read back. A failed write, failed read-back or different value raises an error in the service call (and in the automation trace).
 - Settings are re-read every 5 minutes (fast charging every 30 s while on). A failed read keeps the last value. Rejected sensor polls never change a control.
 - Eco mode power and SoC are parameters, as in the classic integration: they are applied when an eco charge/discharge operation mode is selected, or at once while one is active.
+
+### EMS mode for external control
+
+An energy manager (for example SolarML) can drive the battery through **EMS mode** and **EMS power limit** without touching the operation mode or the eco schedules: `auto` (self-consumption), `import_ac` (charge from the grid with the power limit in W), `conserve` (do not discharge; PV may charge) and `export_ac` (discharge to the grid with the power limit). For such use:
+
+- EMS mode and EMS power limit are written only when the inverter holds another value. Setting the same value again reads the inverter and writes nothing.
+- `homeassistant.update_entity` on a control reads its setting from the inverter at once, so a caller gets proof of what the inverter holds. If the read fails, no new state is written.
+- With the option **EMS mode lease** (minutes, off by default) a forced EMS mode (anything but `auto`) that nobody sets again within the lease is switched back to `auto`. Setting the EMS mode or its power again renews the lease without writing to the inverter. A forced mode found at startup or set from another app (SolarGo, SEMS) gets one lease from the moment it is read. The select shows the end of the lease in the attribute `lease_expires`. The lease lives in Home Assistant: if Home Assistant itself stops, the inverter keeps the last mode.
+- Selecting an operation mode (general, eco, eco charge …) makes the library write EMS mode `auto` as well. Automations that change the operation mode therefore end an EMS mode set by an energy manager.
 
 Controls are off by default because they change the inverter's behaviour (export to the grid, battery protection, operating mode). Turn them on only if you need them, and only one integration should write to an inverter.
 
