@@ -7,10 +7,17 @@ Lokální integrace pro měniče GoodWe, která **ve výchozím stavu pouze čte
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/)
 [![Integration](https://img.shields.io/badge/type-local__polling-brightgreen.svg)](https://www.home-assistant.io/integrations/goodwe/)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00.svg?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/developer089)
+[![SolarML pilot](https://img.shields.io/badge/SolarML-pilotn%C3%AD%20program-F7B500.svg)](https://solarml.cz/pilot?utm_source=github&utm_medium=readme&utm_campaign=goodwe)
 
-> **Projekt je v rané fázi a zatím nebyl ověřen na skutečném měniči.** Seznam řad vychází z podpory v knihovně, nikoli z testování této integrace na jednotlivých modelech. Hlášení s diagnostikou jsou vítána. Vyžaduje **Home Assistant 2026.1 nebo novější**.
+> **Projekt je v rané fázi.** Integrace je ověřená na měniči GoodWe GW10K-ET (čtení i zápis EMS režimů); ostatní modely řady ET zatím ověřené nejsou. Seznam řad vychází z podpory v knihovně, nikoli z testování této integrace na jednotlivých modelech. Hlášení s diagnostikou jsou vítána. Vyžaduje **Home Assistant 2026.1 nebo novější**.
 
 Jde o vlastní repozitář, který přidáte odkazem podle návodu níže.
+
+## Chytřejší řízení se SolarML (pilotní program)
+
+SolarML je doplněk pro Home Assistant, který podle předpovědi výroby FVE, spotřeby domácnosti a cen elektřiny plánuje a řídí baterii, měnič, wallbox a ohřev. S touto integrací funguje přímo: u měničů řady ET (ET, EH, BT, BH) čte měření z jejích entit a baterii řídí přes [EMS režim](#ems-režim-pro-externí-řízení) – nabíjení ze sítě, držení baterie a prodej z baterie do sítě (prodej vyžaduje provozní režim `general`). Integrace zůstává plně použitelná i bez SolarML.
+
+Hledáme pilotní testery s měniči GoodWe. **[Přihlásit se do pilotu →](https://solarml.cz/pilot?utm_source=github&utm_medium=readme&utm_campaign=goodwe)**
 
 ## Proč další integrace GoodWe?
 

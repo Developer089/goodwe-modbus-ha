@@ -9,7 +9,7 @@ Local integration for GoodWe inverters, **read-only by default**, with validatio
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00.svg?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/developer089)
 [![SolarML pilot](https://img.shields.io/badge/SolarML-join%20the%20pilot-F7B500.svg)](https://solarml.cz/en/pilot?utm_source=github&utm_medium=readme&utm_campaign=goodwe)
 
-> **Early development version — not yet tested on real hardware.** The families below describe library coverage, not verified compatibility with this integration. Reports with diagnostics are welcome. Requires **Home Assistant 2026.1 or newer**.
+> **Early development version.** Tested on a GoodWe GW10K-ET (reading and EMS mode writes); other ET-family models are not tested yet. The families below describe library coverage, not verified compatibility with this integration. Reports with diagnostics are welcome. Requires **Home Assistant 2026.1 or newer**.
 
 This is a custom repository: add it by link using the steps below.
 
