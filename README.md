@@ -9,7 +9,9 @@ Local integration for GoodWe inverters, **read-only by default**, with validatio
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00.svg?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/developer089)
 [![SolarML pilot](https://img.shields.io/badge/SolarML-join%20the%20pilot-F7B500.svg)](https://solarml.cz/en/pilot?utm_source=github&utm_medium=readme&utm_campaign=goodwe)
 
-> **Early development version.** Tested on a GoodWe GW10K-ET (reading and EMS mode writes); other ET-family models are not tested yet. The families below describe library coverage, not verified compatibility with this integration. Reports with diagnostics are welcome. Requires **Home Assistant 2026.1 or newer**.
+GoodWe Modbus supports **ET, EH, BT and BH** inverters. Enable [Inverter controls](#inverter-controls) to control the battery through [EMS mode](#ems-mode-for-external-control) on compatible models.
+
+> On a **GoodWe GW10K-ET**, we verified that the integration reads measurements and controls the battery by writing EMS modes. Other ET-family models remain untested. The [family list](#supported-families) reflects `goodwe` library support. Reports with diagnostics are welcome. Requires **Home Assistant 2026.1 or newer**.
 
 This is a custom repository: add it by link using the steps below.
 
@@ -186,7 +188,7 @@ To [report a bug](https://github.com/Developer089/goodwe-modbus-ha/issues/new/ch
 
 ## Known limitations
 
-- No real-hardware verification yet; the filter is not a guarantee of correct statistics.
+- The filter cannot guarantee accurate statistics.
 - Incorrect register mappings cannot be fixed by plausibility checks. For example, [ESA export energy mapping (#482)](https://github.com/mletenay/home-assistant-goodwe-inverter/issues/482) may return the wrong measurement with a plausible value.
 - The [16-bit `active_power` overflow above 32.768 kW (#502)](https://github.com/mletenay/home-assistant-goodwe-inverter/issues/502) is not corrected. Prefer `meter_active_power_total` on large installations where available.
 - ES/EM/BP have no TCP support here.

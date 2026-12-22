@@ -9,7 +9,9 @@ Lokální integrace pro měniče GoodWe, která **ve výchozím stavu pouze čte
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00.svg?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/developer089)
 [![SolarML pilot](https://img.shields.io/badge/SolarML-pilotn%C3%AD%20program-F7B500.svg)](https://solarml.cz/pilot?utm_source=github&utm_medium=readme&utm_campaign=goodwe)
 
-> **Projekt je v rané fázi.** Integrace je ověřená na měniči GoodWe GW10K-ET (čtení i zápis EMS režimů); ostatní modely řady ET zatím ověřené nejsou. Seznam řad vychází z podpory v knihovně, nikoli z testování této integrace na jednotlivých modelech. Hlášení s diagnostikou jsou vítána. Vyžaduje **Home Assistant 2026.1 nebo novější**.
+GoodWe Modbus podporuje střídače **ET, EH, BT a BH**. Po zapnutí volby [Ovládání střídače](#ovládání-střídače) můžete u kompatibilních modelů řídit baterii přes [EMS režim](#ems-režim-pro-externí-řízení).
+
+> Na střídači **GoodWe GW10K-ET** jsme ověřili čtení dat i řízení baterie zápisem EMS režimů. Ostatní modely řady ET zatím ověřené nejsou. [Seznam řad](#podporované-řady) vychází z podpory v knihovně `goodwe`. Hlášení s diagnostikou jsou vítána. Vyžaduje **Home Assistant 2026.1 nebo novější**.
 
 Jde o vlastní repozitář, který přidáte odkazem podle návodu níže.
 
@@ -186,7 +188,7 @@ Do [hlášení chyby](https://github.com/Developer089/goodwe-modbus-ha/issues/ne
 
 ## Známá omezení
 
-- Integrace zatím nebyla ověřena na skutečném měniči a filtr nezaručuje bezchybné statistiky.
+- Filtr nezaručuje bezchybné statistiky.
 - Nesprávné mapování registrů nelze opravit kontrolou věrohodnosti. Například [energie dodaná do sítě u ESA (#482)](https://github.com/mletenay/home-assistant-goodwe-inverter/issues/482) může mít uvěřitelnou hodnotu, ale měřit něco jiného.
 - [Přetečení 16bitového `active_power` nad 32,768 kW (#502)](https://github.com/mletenay/home-assistant-goodwe-inverter/issues/502) se neopravuje. U větších instalací upřednostněte `meter_active_power_total`, pokud je dostupný.
 - ES/EM/BP zde nepodporují TCP.
