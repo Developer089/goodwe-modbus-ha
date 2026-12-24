@@ -17,9 +17,15 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
 from homeassistant.util import dt as dt_util
 
-from .catalog import GoodWeSensorEntityDescription, entity_description
+from .catalog import (
+    GoodWeSensorEntityDescription,
+    entity_description,
+    legacy_measurement_keys,
+)
 from .const import (
+    CONF_LEGACY_COMPAT,
     CONF_ZERO_POWER_WHEN_OFFLINE,
+    DEFAULT_LEGACY_COMPAT,
     DEFAULT_ZERO_POWER_WHEN_OFFLINE,
     KEY_LAST_SUCCESSFUL_POLL,
     KEY_REJECTED_READINGS,
@@ -43,6 +49,11 @@ async def async_setup_entry(
     zero_power = bool(
         entry.options.get(CONF_ZERO_POWER_WHEN_OFFLINE, DEFAULT_ZERO_POWER_WHEN_OFFLINE)
     )
+    legacy_measurements = (
+        legacy_measurement_keys(coordinator.inverter)
+        if entry.options.get(CONF_LEGACY_COMPAT, DEFAULT_LEGACY_COMPAT)
+        else None
+    )
     entities: list[SensorEntity] = []
     for key, info in coordinator.infos.items():
         spec = coordinator.validator.specs.get(key)
@@ -52,7 +63,11 @@ async def async_setup_entry(
         if cls == SensorClass.IGNORED:
             continue
         entities.append(
-            GoodWeModbusSensor(coordinator, entity_description(info, cls), zero_power)
+            GoodWeModbusSensor(
+                coordinator,
+                entity_description(info, cls, legacy_measurements),
+                zero_power,
+            )
         )
     entities.append(RejectedReadingsSensor(coordinator))
     entities.append(LastSuccessfulPollSensor(coordinator))
@@ -114,6 +129,14 @@ class GoodWeModbusSensor(GoodWeModbusEntity, RestoreSensor):
         value = self._coordinator_value()
         if value is None:
             return self._restored_value
+        if (
+            self.entity_description.sensor_class == SensorClass.OTHER
+            and self.entity_description.state_class is not None
+            and (isinstance(value, bool) or not isinstance(value, (int, float)))
+        ):
+            # Compatibility mode: a status code recorded as a measurement must be
+            # numeric, or Home Assistant refuses the state.
+            return None
         if self.entity_description.device_class == SensorDeviceClass.TIMESTAMP:
             if not isinstance(value, datetime):
                 return None

@@ -171,3 +171,36 @@ async def test_restored_counter_shown_until_first_valid_value(
         await coordinator.async_refresh()
         await hass.async_block_till_done()
     assert float(hass.states.get("sensor.goodwe_e_total").state) == 1000.0
+
+
+async def test_legacy_compat_mode(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_connect
+) -> None:
+    """Compatibility mode: classic names and state classes, numeric codes only."""
+    mock_config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        mock_config_entry, options={"legacy_compat": True}
+    )
+    mock_connect.return_value.read_runtime_data.return_value = {
+        **mock_connect.return_value.read_runtime_data.return_value,
+        "pv1_mode": 2,
+        "grid_mode": "not a number",
+    }
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    ppv = _entry(hass, "ppv")
+    assert ppv.original_name == "PV Power"
+    assert ppv.translation_key is None
+    assert ppv.original_icon == "mdi:solar-power"
+
+    h_total = _entry(hass, "h_total")
+    assert h_total.capabilities == {"state_class": SensorStateClass.MEASUREMENT}
+
+    pv1_mode = _entry(hass, "pv1_mode")
+    assert pv1_mode.capabilities == {"state_class": SensorStateClass.MEASUREMENT}
+    assert pv1_mode.disabled_by is None
+    assert hass.states.get(pv1_mode.entity_id).state == "2"
+
+    grid_mode = _entry(hass, "grid_mode")
+    assert hass.states.get(grid_mode.entity_id).state == "unknown"

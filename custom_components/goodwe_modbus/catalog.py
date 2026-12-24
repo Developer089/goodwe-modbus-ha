@@ -145,6 +145,53 @@ TRANSLATED_KEYS: Final = frozenset(
 
 _POWER_KINDS_ZERO_WHEN_OFFLINE: Final = frozenset({"PV", "AC", "UPS"})
 
+# Classic goodwe integration (core and the mletenay custom component), used by the
+# optional compatibility mode. Entities taken over from it keep their long-term
+# statistics only if the state class stays the same.
+LEGACY_UNITS: Final = frozenset({"A", "V", "W", "kWh", "VA", "var", "C", "Hz", "h", "%"})
+LEGACY_MAIN_SENSORS: Final = frozenset(
+    {
+        "ppv",
+        "house_consumption",
+        "active_power",
+        "battery_soc",
+        "e_day",
+        "e_total",
+        "meter_e_total_exp",
+        "meter_e_total_imp",
+        "e_bat_charge_total",
+        "e_bat_discharge_total",
+    }
+)
+LEGACY_ICONS: Final = {
+    "PV": "mdi:solar-power",
+    "AC": "mdi:power-plug-outline",
+    "UPS": "mdi:power-plug-off-outline",
+    "BAT": "mdi:battery-high",
+    "GRID": "mdi:transmission-tower",
+}
+_LEGACY_ENUM_TYPES: Final = ("Enum", "EnumH", "EnumL", "Enum2", "EnumCalculated")
+_LEGACY_TEXT_TYPES: Final = ("EnumBitmap4", "EnumBitmap22")
+
+
+def legacy_measurement_keys(inverter: goodwe.Inverter) -> frozenset[str]:
+    """Return keys the classic integration recorded as unit-less measurements.
+
+    The classic integration gives every sensor whose unit it does not know, and that
+    is not an enum, a bitmap or the timestamp, ``state_class=measurement``. These are
+    mostly status codes; they have mean statistics there.
+    """
+    keys: set[str] = set()
+    for sensor in inverter.sensors():
+        unit = sensor.unit or ""
+        if not sensor.id_ or unit in LEGACY_UNITS or sensor.id_ == "timestamp":
+            continue
+        type_names = {cls.__name__ for cls in type(sensor).__mro__}
+        if type_names & set(_LEGACY_ENUM_TYPES + _LEGACY_TEXT_TYPES):
+            continue
+        keys.add(sensor.id_)
+    return frozenset(keys)
+
 
 @dataclass(frozen=True, kw_only=True)
 class GoodWeSensorEntityDescription(SensorEntityDescription):
@@ -275,9 +322,18 @@ def _numeric_description(
 
 
 def entity_description(
-    info: SensorInfo, cls: SensorClass
+    info: SensorInfo,
+    cls: SensorClass,
+    legacy_measurements: frozenset[str] | None = None,
 ) -> GoodWeSensorEntityDescription:
-    """Build the HA entity description for one sensor."""
+    """Build the HA entity description for one sensor.
+
+    ``legacy_measurements`` switches on the compatibility mode (see
+    ``legacy_measurement_keys``): names, icons, categories and state classes then
+    match the classic goodwe integration. Validation is not affected.
+    """
+    if legacy_measurements is not None:
+        return _legacy_description(info, cls, legacy_measurements)
     if cls == SensorClass.OTHER:
         # Text, enums, codes: no unit and no state class, so HA accepts any value.
         device_class = SensorDeviceClass.TIMESTAMP if info.key == "timestamp" else None
@@ -313,4 +369,41 @@ def entity_description(
         entity_registry_enabled_default=enabled,
         entity_category=entity_category,
         **naming,
+    )
+
+
+def _legacy_description(
+    info: SensorInfo, cls: SensorClass, legacy_measurements: frozenset[str]
+) -> GoodWeSensorEntityDescription:
+    """Build a description that matches the classic goodwe integration."""
+    if cls == SensorClass.OTHER:
+        device_class = SensorDeviceClass.TIMESTAMP if info.key == "timestamp" else None
+        measured = info.key in legacy_measurements
+        state_class = SensorStateClass.MEASUREMENT if measured else None
+        # The classic integration kept the library unit (usually "") on numeric
+        # codes; the statistics metadata stores it, so it must stay the same.
+        unit = info.unit if measured else None
+    else:
+        device_class, state_class, unit = _numeric_description(info, cls)
+        if cls == SensorClass.HOURS_TOTAL:
+            # The classic integration records operating hours as a measurement.
+            state_class = SensorStateClass.MEASUREMENT
+        elif cls == SensorClass.POWER_FACTOR:
+            # The classic integration had no device class and the library unit
+            # (an empty string), which its statistics metadata keeps.
+            device_class = None
+            unit = info.unit
+    return GoodWeSensorEntityDescription(
+        key=info.key,
+        sensor_class=cls,
+        kind=info.kind,
+        device_class=device_class,
+        state_class=state_class,
+        native_unit_of_measurement=unit,
+        entity_registry_enabled_default=info.unit not in ("VA", "var", "h"),
+        entity_category=None
+        if info.key in LEGACY_MAIN_SENSORS
+        else EntityCategory.DIAGNOSTIC,
+        icon=LEGACY_ICONS.get(info.kind or ""),
+        name=(info.name or info.key).strip(),
     )

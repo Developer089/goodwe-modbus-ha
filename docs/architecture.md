@@ -6,7 +6,7 @@ This document is binding for implementation. When something here is ambiguous, c
 
 | Decision | Choice | Reason |
 |---|---|---|
-| Protocol layer | Use the **`goodwe` PyPI library, pinned `goodwe==0.4.10`** (the same pin as HA core and HACS 0.9.9.31). No hand-written register maps. | It covers ET/EH/BT/BH (+ESA/EHA), ES/EM/BP and DT/MS/D-NS/XS, autodetection, UDP AA55, Modbus-RTU-over-UDP and Modbus TCP. All known data glitches are value-level problems (corrupt frames, inverter bugs), not decoding errors in the library, so a validation layer on top of the library fixes them. Using the same pin as core avoids dependency conflicts in one HA install. A hand-written map would re-create years of model-specific fixes. |
+| Protocol layer | Use the **`goodwe` PyPI library, requirement `goodwe>=0.4.10`** (HA core and HACS 0.9.9.31 pin 0.4.10; hassfest requires a minimum version for a package core already depends on). No hand-written register maps. | It covers ET/EH/BT/BH (+ESA/EHA), ES/EM/BP and DT/MS/D-NS/XS, autodetection, UDP AA55, Modbus-RTU-over-UDP and Modbus TCP. All known data glitches are value-level problems (corrupt frames, inverter bugs), not decoding errors in the library, so a validation layer on top of the library fixes them. Following the core version avoids dependency conflicts in one HA install. A hand-written map would re-create years of model-specific fixes. |
 | Domain | `goodwe_modbus` | Must not collide with core/HACS `goodwe`. Both can be installed side by side. |
 | Scope v1 | **Read-only**: sensors + diagnostic sensors. No settings writes, numbers, selects or buttons. | The differentiator is clean data. Writes can come in v2 through the library's `write_setting`. |
 | Validation location | Pure module `validation.py` (stdlib only). The coordinator applies it to every poll **before** `coordinator.data` is set. | Unit-testable without HA. Entities never see raw data. |
@@ -22,6 +22,7 @@ custom_components/goodwe_modbus/
   manifest.json
   const.py             constants, option keys, defaults
   validation.py        PURE: classification, specs, DataValidator (no homeassistant, no goodwe imports)
+  consistency.py       PURE: cross-checks between values of one poll, used by validation.py
   catalog.py           goodwe Sensor -> SensorInfo + HA entity description mapping
   coordinator.py       GoodWeModbusCoordinator (polling, validation, persistence, failure handling)
   entity.py            GoodWeModbusEntity base (device info, unique ids)
@@ -59,8 +60,8 @@ hacs.json, README.md, README.cs.md, info.md, LICENSE (MIT), .github/workflows/{v
   "integration_type": "device",
   "iot_class": "local_polling",
   "loggers": ["goodwe"],
-  "requirements": ["goodwe==0.4.10"],
-  "version": "0.1.0"
+  "requirements": ["goodwe>=0.4.10"],
+  "version": "0.2.5"
 }
 ```
 
@@ -71,7 +72,7 @@ DOMAIN: Final = "goodwe_modbus"
 PLATFORMS: Final = [Platform.SENSOR]
 
 CONF_PROTOCOL = "protocol"            # "udp" | "tcp"
-CONF_FAMILY = "family"                # "auto" | "ET" | "ES" | "DT"
+CONF_FAMILY = "family"                # "auto" | "et" | "es" | "dt"
 CONF_COMM_ADDR = "comm_addr"          # int, 0 = library default
 CONF_SCAN_INTERVAL = "scan_interval"  # seconds
 CONF_TIMEOUT = "timeout"              # seconds, library per-request timeout
@@ -86,7 +87,7 @@ CONF_ZERO_POWER_WHEN_OFFLINE = "zero_power_when_offline"  # bool
 
 PROTOCOL_UDP, PROTOCOL_TCP = "udp", "tcp"
 DEFAULT_PORT = {PROTOCOL_UDP: 8899, PROTOCOL_TCP: 502}
-FAMILIES = ("auto", "ET", "ES", "DT")
+FAMILIES = ("auto", "et", "es", "dt")  # lowercase: hassfest requires lowercase selector keys
 DEFAULT_SCAN_INTERVAL = 10      # min 5, max 300
 DEFAULT_TIMEOUT = 2             # 1..10
 DEFAULT_RETRIES = 3             # 0..10
@@ -171,7 +172,7 @@ async def async_unload_entry(hass, entry) -> bool        # unload platforms, coo
 async def async_remove_entry(hass, entry) -> None       # Store(...).async_remove()
 ```
 
-The family string passed to `goodwe.connect` is `None` for "auto", otherwise "ET", "ES" or "DT".
+The family string passed to `goodwe.connect` is `None` for "auto", otherwise the stored lowercase value upper-cased: "ET", "ES" or "DT".
 
 ### 2.7 `entity.py`, `sensor.py`
 
@@ -359,7 +360,7 @@ Ranges (inclusive; a value outside → `OUT_OF_RANGE`):
 | FREQUENCY | 0 | 70, and any value in (0, 40) is out of range | none |
 | TEMPERATURE | −40 | 120 | 25 °C |
 | PERCENT (SoC/SoH/other) | 0 | 100 | 20 (SoC only: key contains `soc`) |
-| POWER_FACTOR | −1 | 1 (also accept −100..100 if the library scales it in %) | none |
+| POWER_FACTOR | −1 | 1 (every runtime power factor of goodwe 0.4.10 is decoded with scale 1000; a sensor in % needs a `PERCENT` override) | none |
 | ENERGY_DAILY | 0 | `kind_limit_w/1000 × 24 × 1.1` kWh | — |
 | ENERGY_TOTAL | 0 | 10_000_000 kWh | — |
 | HOURS_TOTAL | 0 | 1_000_000 h | — |
@@ -371,7 +372,7 @@ Counter `max_rate_per_hour`: ENERGY_* → `kind_limit_w / 1000` kWh per hour (PV
 Sentinels (after the library's scaling; compared with `math.isclose(abs_tol=1e-9)`). A raw value equal to a sentinel is treated as missing (`SENTINEL`, does not count toward quarantine):
 
 * all numeric classes: `None`, NaN, ±inf, `65535`, `6553.5`, `655.35`, `−32768`, `−3276.8`, `32767`, `3276.7`, `4294967295`, `429496729.5`, `2147483647`, `−2147483648`, `−1` for POWER with kind PV (unused MPPT, goodwe#51);
-* ENERGY_* / HOURS_TOTAL additionally `−0.1` and any negative value (`NOT_NUMERIC` for non-numbers, `SENTINEL` for negatives);
+* ENERGY_* / HOURS_TOTAL additionally `−0.1` and any negative value down to `−1` (`NOT_NUMERIC` for non-numbers, `SENTINEL` for these negatives); a counter below `−1` is `OUT_OF_RANGE` (a float decoded from foreign bytes, e.g. −2.658e33 kWh);
 * PERCENT additionally `255`, `200`.
 
 Booleans are not numeric. A string that parses as a float is accepted as numeric. OTHER-class values are passed through unchanged, and only `None` is replaced by the last value.
@@ -422,6 +423,15 @@ Let `local = now.astimezone(tz)`. In the window means `|local − nearest local 
 ### 3.7 Poll quarantine, communication errors, availability
 
 * **Quarantine:** count the *hard* rejections in one poll (OUT_OF_RANGE, SPIKE, DECREASE beyond jitter, UNEXPECTED_RESET). If `>= quarantine_threshold`, discard **all** numeric values of that poll. Every key keeps its last value. Candidates of this poll are not advanced, `stats.rejected_polls += 1`, one extra `Rejection(key="*", reason=POLL_QUARANTINE)` is recorded, and `result.quarantined = True`. OTHER-class values from a quarantined poll are also discarded. Rationale: a corrupted frame (goodwe#147, HACS#441) hits many registers at once. Accepting the plausible-looking parts of a garbage frame is unsafe.
+* **Corrupted-frame evidence:** one provably corrupted value is enough to quarantine the poll the same way (the detail of the `*` rejection starts with `corrupted frame`). Evidence is:
+  * NaN or ±inf (only a float register decoded from foreign bytes can produce it);
+  * an `OUT_OF_RANGE` value that is physically impossible: any counter (above 10 000 000 kWh / 1 000 000 h or below −1), any power factor with |pf| > 1, a negative frequency or one above twice the range, any other value beyond ten times its range bound;
+  * a counter rise above `IMPOSSIBLE_RISE_FACTOR` (1000) × the allowance (0.5 kWh → 500 kWh between two 8 s polls);
+  * a lifetime counter that falls by more than 1 kWh **and** to at most half of its last value, between two polls without a communication failure in between;
+  * a `datetime` (the inverter clock) that decoded in the previous poll and is `None` now (goodwe maps a decode error of one sensor to `None` and keeps the rest of the frame).
+
+  A value only counts as evidence if its key was valid in the previous accepted poll **and** was not already out of range or impossible in the previous poll (`_bad_prev`, updated after every poll, quarantined or not). A register that stays broken (a missing meter reporting NaN, an unused input) therefore quarantines at most one poll. For the same reason an `OUT_OF_RANGE` value of a key that was already out of range in the previous poll is a soft rejection. A genuine lifetime reset costs one quarantined poll; the persisting lower values are then soft (`continuing`).
+* **No frame check in the transport.** goodwe 0.4.10 does not compare the Modbus TCP transaction ID, protocol ID or unit ID of a response with the request and tolerates extra bytes. The integration does not patch this: the commands are private attributes built per family in the library constructors, the MBAP length check was disabled in the library because of firmware bugs in V2.0 dongles, and a stricter check cannot be verified without captured frames from the affected dongles. A response whose function code is an exception (`0x83`) already raises `RequestRejectedException` in the library and is a communication failure (values unchanged). Exception bytes *inside* an accepted payload are caught by the value checks above.
 * **`on_comm_failure(now)`:** records the failure time and does not change values.
 * **`is_available(key, now)`:**
   * ENERGY_TOTAL / HOURS_TOTAL / ENERGY_DAILY: `True` once any value was ever accepted or restored (counters hold their last valid value through outages and at night; never 0, never `unavailable` → no reset pattern in the statistics).
@@ -454,18 +464,22 @@ With `enabled = False`, `process` only maps sentinels/non-numerics to `None` and
 
 | Scenario (P = 10 kW, poll 10 s, normal) | Input sequence | Output |
 |---|---|---|
-| Byte-shift spike (HACS#441) | `e_bat_charge_total` 1.5, 4454.4, 1.5 | 1.5, 1.5, 1.5; 1 SPIKE |
+| Byte-shift spike (HACS#441) | `e_bat_charge_total` 1.5, 4454.4, 1.5 | 1.5, 1.5, 1.5; 1 SPIKE, poll quarantined (rise > 1000 × allowance) |
 | Multi-counter garbage poll | e_total +2560, e_total_exp +256 in one poll | whole poll quarantined |
-| Dip to 0 (goodwe#4) | e_total 1000.0, 0, 1000.0 | 1000.0 ×3 |
+| Dip to 0 (goodwe#4) | e_total 1000.0, 0, 1000.0 | 1000.0 ×3; poll quarantined |
 | −0.1 sentinel | e_day 5.0, −0.1, 5.1 | 5.0, 5.0, 5.1 |
 | Daily midnight reset, battery system online | e_day 20.0 at 23:59:50, 0.0 at 00:00:05 | 20.0, 0.0 |
 | Mid-day reset (HACS#328) | e_day 8.0 at 13:00, 0.0 at 13:00:10 … | held at 8.0 for 300 s, then the rising post-reset value |
 | PV-only wake-up with stale value | offline 20:00–07:00, rollover → 0 at 00:00, 07:00 reads 31.2 (yesterday), 07:10 reads 0.1 | 0, 0 (STALE_DAILY), 0.1 |
 | HA restart, offline 2 h | stored e_total 1000.0, first read 1012.0 (P limit 15 kW × 2 h × 1.5 = 45 kWh) | 1012.0 |
 | HA restart, garbage first read | stored 1000.0, reads 26600.0, 1000.1 | 1000.0, 1000.1 |
-| Absurd PV power (goodwe#147) | ppv 187 895 908 | rejected OUT_OF_RANGE |
+| Absurd PV power (goodwe#147) | ppv 187 895 908 | rejected OUT_OF_RANGE, poll quarantined |
 | Comm loss | 3 failures over 30 s, grace 300 s | instantaneous values available with last value; after 300 s unavailable; counters stay |
-| Genuine counter reset | e_total reads 5.0 instead of 1000.0 for > 1 h, rising | output stays 1000.0, then 1000.0 + Δ (offset 995.0), repair issue |
+| Genuine counter reset | e_total reads 5.0 instead of 1000.0 for > 1 h, rising | output stays 1000.0, then 1000.0 + Δ (offset 995.0), repair issue; only the first lower poll is quarantined |
+| Real GW10K-ET, meter float | meter_e_total_exp 10 574.28 → 3.69e16, meter_freq −28.16, PF L1 4.607 → normal | held, poll quarantined; next poll accepted |
+| Real GW10K-ET, 5-byte shift | e_load_total 159 462.4, e_bat_charge_total 4 194 739.2, e_bat_discharge_total 1 833 804.8, timestamp `None` | held, poll quarantined |
+| Real GW10K-ET, PV drop | e_total 23 161.1 → 25.6 (or 0) → 23 161.1 | 23 161.1 ×3; poll quarantined |
+| Broken register | meter_e_total_exp NaN in every poll | held; no poll quarantined (or only the first, if it was valid before) |
 
 ## 4. Config flow and options
 
@@ -478,7 +492,7 @@ Step `user`, `data` fields:
 | `host` | text | — | required; IP or hostname |
 | `protocol` | select `udp`/`tcp` | `udp` | ES family requires `udp` (error `es_requires_udp`) |
 | `port` | number 1–65535 | 8899 (udp) / 502 (tcp) | for `udp` must be 8899 (the library chooses UDP only on 8899): error `udp_port_must_be_8899`; for `tcp` must not be 8899 |
-| `family` | select `auto`/`ET`/`ES`/`DT` | `auto` | — |
+| `family` | select `auto`/`et`/`es`/`dt` | `auto` | — |
 | `comm_addr` | number 0–255 | 0 | 0 = library default (0xF7 ET/ES, 0x7F DT) |
 
 Port pre-fill: show the form once with the default 8899. If the user changes the protocol to tcp but leaves port 8899, replace it with 502 instead of showing an error (convenience). Then `goodwe.connect(host, port, family_or_None, comm_addr, timeout=DEFAULT_TIMEOUT, retries=DEFAULT_RETRIES)`. `InverterError` → error `cannot_connect`. `await async_set_unique_id(inverter.serial_number)`, `_abort_if_unique_id_configured(updates={host, port, protocol})`. Title: `f"GoodWe {inverter.model_name}"`. Store the detected family (`type(inverter).__name__`: ET/ES/DT) in `data["detected_family"]` so later reloads can skip discovery: pass it to `connect` when `family == "auto"`.
@@ -501,6 +515,15 @@ Errors/aborts in `strings.json`: `cannot_connect`, `es_requires_udp`, `udp_port_
 | `grid_max_power` | number kW | 0 (auto) | 0–500 |
 | `grace_period` | number s | 300 | 30–3600; must be ≥ 2 × scan_interval (error `grace_too_short`) |
 | `zero_power_when_offline` | boolean | false | — |
+| `legacy_compat` | boolean | false | — |
+| `controls_enabled` | boolean | false | — |
+| `ems_lease` | number min | 0 (off) | 0–1440 |
+
+With `controls_enabled` the entry also loads the `button`, `number`, `select` and `switch` platforms (`controls.py`, ET family only; entities exist only for settings the inverter answers at setup). Control entities are not coordinator entities: they read their setting once at setup, re-read it every 5 minutes (fast charging every 30 s while on) under a shared lock, and keep the last value on read errors. A write validates the range (`ServiceValidationError value_out_of_range`) and, like the classic integration, writes `int(value)` without enforcing the step (eco parameters show the value as set), writes under the lock, reads the setting back (re-reading up to 4 times, 2 s apart, while it still shows the old value) and writes that value to the state; errors raise `HomeAssistantError` `write_failed`, `readback_failed` or `readback_mismatch`. Nothing is written during setup, reload or restore.
+
+Every control implements `async_update`, so `homeassistant.update_entity` reads its setting under the lock; a failed read raises and no state is written (a caller's proof needs a state reported after its refresh). The EMS mode select and the EMS power limit number write only on a change (`_async_write_if_changed` reads first). With `ems_lease` > 0, `GoodWeControls` keeps `ems_lease_until`: every set of the EMS mode or its power renews it (cleared for `auto`); a read of a forced mode without a lease starts one (setup, a change from SEMS); the 30 s tick writes `auto` once it expired (`set_ems_mode(EMSMode.AUTO)`, read back), then the EMS power 0 (`ems_zero_power_pending`, cancelled by a new forced mode or power), and tries each step again on the next tick after a failure. A requested read (`async_update`, a write or a set of the same value) sets the attribute `read_at`, so the state changes and a caller gets a new `last_reported`; the periodic refresh does not. The select's attribute `lease_expires` shows the end. The library's `set_operation_mode` writes 47511 = 1 (auto) and 47512 = 0 for every operation mode, so an operation mode change ends a forced EMS mode.
+
+Step `legacy` of the config flow appears when an entry of the classic `goodwe` domain has the same unique_id (serial). Fields `take_over` (default true) and `controls_enabled` (default true). Taking over requires the classic entry not to be loaded (error `legacy_entry_loaded`), stores `data["legacy_entry_id"]` and sets `legacy_compat`. `legacy.py` then, on every setup, moves registry entries of the classic platform whose key this entry provides (`async_update_entity_platform`, which keeps registry id and entity_id) and the classic device (new identifiers `(goodwe_modbus, serial)`), and records them in `data["legacy_taken_over"]`. `async_remove_entry` gives them back.
 
 Changing options reloads the entry. The validator state survives because it is in the Store.
 
