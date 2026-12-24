@@ -71,8 +71,11 @@ def test_hacs379_nightly_spikes_on_all_counters() -> None:
 
 def test_single_hard_rejection_does_not_quarantine() -> None:
     validator = baseline()
-    result = validator.process({"e_total": 5000.0, "ppv": 4100}, T0 + POLL)
+    # 16 kW on a 10 kW inverter (limit 15 kW) is out of range, but not
+    # impossible: one such rejection alone does not discard the poll.
+    result = validator.process({"total_inverter_power": 16_000, "ppv": 4100}, T0 + POLL)
     assert not result.quarantined
+    assert reasons([result]) == [R.OUT_OF_RANGE]
     assert result.values["ppv"] == 4100
 
 
@@ -100,7 +103,10 @@ def test_history_size_limits_recent() -> None:
         now += POLL
         validator.process({"ppv": 10**9}, now)
     assert len(validator.stats.recent) == 3
-    assert validator.stats.total_rejected == 10
+    # 10 out-of-range values; only the first one quarantines the poll, the
+    # others come from a register that stays broken.
+    assert validator.stats.total_rejected == 11
+    assert validator.stats.rejected_polls == 1
     assert validator.stats.recent[-1].at == now.astimezone(UTC)
 
 

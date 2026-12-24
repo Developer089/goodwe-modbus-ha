@@ -2,15 +2,24 @@
 
 # GoodWe Modbus pro Home Assistant
 
-Lokální integrace pro měniče GoodWe, která **pouze čte data** a kontroluje je **ještě před předáním do stavů entit, dlouhodobých statistik a panelu Energie**. Komunikuje pomocí knihovny `goodwe` přes **UDP na portu 8899** nebo **Modbus TCP** (obvykle port **502**). Nepotřebuje cloud ani účet SEMS.
+Lokální integrace pro měniče GoodWe, která **ve výchozím stavu pouze čte data** a kontroluje je **ještě před předáním do stavů entit, dlouhodobých statistik a panelu Energie**. Komunikuje pomocí knihovny `goodwe` přes **UDP na portu 8899** nebo **Modbus TCP** (obvykle port **502**). Nepotřebuje cloud ani účet SEMS.
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/)
 [![Integration](https://img.shields.io/badge/type-local__polling-brightgreen.svg)](https://www.home-assistant.io/integrations/goodwe/)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00.svg?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/developer089)
+[![SolarML pilot](https://img.shields.io/badge/SolarML-pilotn%C3%AD%20program-F7B500.svg)](https://solarml.cz/pilot?utm_source=github&utm_medium=readme&utm_campaign=goodwe)
 
-> **Projekt je v rané fázi a zatím nebyl ověřen na skutečném měniči.** Seznam řad vychází z podpory v knihovně, nikoli z testování této integrace na jednotlivých modelech. Hlášení s diagnostikou jsou vítána. Vyžaduje **Home Assistant 2026.1 nebo novější**.
+GoodWe Modbus podporuje střídače **ET, EH, BT a BH**. Po zapnutí volby [Ovládání střídače](#ovládání-střídače) můžete u kompatibilních modelů řídit baterii přes [EMS režim](#ems-režim-pro-externí-řízení).
+
+> Na střídači **GoodWe GW10K-ET** jsme ověřili čtení dat i řízení baterie zápisem EMS režimů. Ostatní modely řady ET zatím ověřené nejsou. [Seznam řad](#podporované-řady) vychází z podpory v knihovně `goodwe`. Hlášení s diagnostikou jsou vítána. Vyžaduje **Home Assistant 2026.1 nebo novější**.
 
 Jde o vlastní repozitář, který přidáte odkazem podle návodu níže.
+
+## Chytřejší řízení se SolarML (pilotní program)
+
+SolarML je doplněk pro Home Assistant, který podle předpovědi výroby FVE, spotřeby domácnosti a cen elektřiny plánuje a řídí baterii, měnič, wallbox a ohřev. S touto integrací funguje přímo: u měničů řady ET (ET, EH, BT, BH) čte měření z jejích entit a baterii řídí přes [EMS režim](#ems-režim-pro-externí-řízení) – nabíjení ze sítě, držení baterie a prodej z baterie do sítě (prodej vyžaduje provozní režim `general`). Integrace zůstává plně použitelná i bez SolarML.
+
+Hledáme pilotní testery s měniči GoodWe. **[Přihlásit se do pilotu →](https://solarml.cz/pilot?utm_source=github&utm_medium=readme&utm_campaign=goodwe)**
 
 ## Proč další integrace GoodWe?
 
@@ -95,12 +104,15 @@ U integrace otevřete **Konfigurovat / Configure**. Po uložení se integrace zn
 | Limit připojení k síti | 0 (automaticky) | 0–500 kW. Automaticky vyšší z hodnot: čtyřnásobek výkonu měniče a 50 kW. |
 | Doba tolerance výpadku | 300 s | 30–3600 s, nejméně dvojnásobek intervalu čtení. Po tuto dobu zůstávají okamžité údaje dostupné s poslední platnou hodnotou. |
 | Hlásit 0 W, když je střídač offline | Vypnuto | Po uplynutí doby tolerance může výkon FV/AC/UPS ukazovat 0 místo nedostupnosti. Nemění výkon baterie či sítě ani čítače energie. |
+| Kompatibilita s klasickou integrací GoodWe | Vypnuto | Pro přechod z integrace `goodwe`: anglické názvy z knihovny, ikony, kategorie a třídy stavu jako tam, takže přejmenované entity zachovají dlouhodobé statistiky. Ověřování hodnot se nemění. |
+| Ovládání střídače | Vypnuto | Čísla, výběry, přepínače a tlačítka klasické integrace, která zapisují nastavení měniče. Viz [Ovládání střídače](#ovládání-střídače). |
+| Pronájem EMS režimu | 0 (vypnuto) | 0–1440 min. Vynucený EMS režim, který v této době nikdo znovu nenastaví, se vrátí na auto. Viz [EMS režim pro externí řízení](#ems-režim-pro-externí-řízení). |
 
 Podrobnosti a doporučený postup najdete v [návodu ke kontrole dat](docs/data-validation.md#česky).
 
 ## Entity a panel Energie
 
-Podle modelu jsou dostupné FV stringy, celkový FV výkon, nabíjení a vybíjení baterie, stav nabití, odběr a dodávka do sítě, spotřeba, údaje po fázích, napětí, proudy, frekvence, teploty, denní i celková energie a provozní hodiny. Tato verze nemá ovládací prvky ani služby pro změnu nastavení měniče.
+Podle modelu jsou dostupné FV stringy, celkový FV výkon, nabíjení a vybíjení baterie, stav nabití, odběr a dodávka do sítě, spotřeba, údaje po fázích, napětí, proudy, frekvence, teploty, denní i celková energie a provozní hodiny. Nastavení měniče lze měnit jen volitelným [ovládáním střídače](#ovládání-střídače).
 
 Čítače energie mají třídu `total_increasing`. V panelu Energie upřednostněte odpovídající **celkové** čítače odběru, dodávky, výroby nebo energie baterie. Každý tok energie přidejte jen jednou: použití denního i celkového čítače téhož toku nebo dvou integrací současně by energii započítalo dvakrát. Konkrétní ID entit závisejí na názvu zařízení a registru entit.
 
@@ -111,9 +123,36 @@ Kvalitu dat pomáhají sledovat dva diagnostické senzory:
 - **Odmítnuté hodnoty / Rejected readings**: počet odmítnutých údajů a atributy `rejected_polls`, `by_reason`, `by_sensor`, `last_rejected_at`, `rebased_counters` a `recent`. Jedno chybné čtení může zvýšit počet několikrát; nejde o počítadlo výpadků sítě.
 - **Poslední úspěšné čtení / Last successful poll**: čas posledního úspěšného načtení dat. Neznamená, že všechny jeho hodnoty prošly kontrolou.
 
-Doména `goodwe_modbus` se liší od `goodwe` používané vestavěnou integrací a integrací z HACS. Mohou být nainstalované vedle sebe, ale současné dotazování může přetěžovat komunikační modul. Při hledání příčiny výpadků ostatní čtení vypněte. ID entit ani nastavení panelu Energie se z jiné integrace nepřenášejí automaticky.
+Doména `goodwe_modbus` se liší od `goodwe` používané vestavěnou integrací a integrací z HACS. Mohou být nainstalované vedle sebe, ale současné dotazování může přetěžovat komunikační modul. Při hledání příčiny výpadků ostatní čtení vypněte. ID entit klasické integrace `goodwe` lze převzít, viz [Přechod](#přechod-z-klasické-integrace-goodwe).
 
-## Jak funguje kontrola dat
+## Ovládání střídače
+
+Volba **Ovládání střídače** (ve výchozím stavu vypnutá) přidá ovládací prvky klasické integrace GoodWe pro řadu ET, pokud je měnič podporuje: limit dodávky do sítě a jeho přepínač, maximum vybití (v síti i backup), horní mez nabití, výkon a stav nabití v ekonomickém režimu, rychlé nabíjení s výkonem a stavem baterie, režim EMS a jeho výkonový limit, ochranu SoC baterie, řízení zátěže, zálohu, udržování DOD, provozní režim a synchronizaci hodin. Rozsahy, kroky, jednotky, volby i volání knihovny jsou stejné jako v klasické integraci, takže se zapisují stejné registry se stejným kódováním.
+
+- Nastavení se zapíše jen tehdy, když ho změníte vy nebo automatizace. Načtení, opětovné načtení, restart ani obnova stavu nic nezapisují.
+- Hodnota se před odesláním zkontroluje proti rozsahu entity; hodnotu mimo rozsah integrace odmítne s chybou. Stejně jako v klasické integraci se zapíše celá část čísla (výkon v ekonomickém režimu 0,1 znamená 0).
+- Po každém zápisu se nastavení přečte zpět a entita ukáže přečtenou hodnotu. Neúspěšný zápis, neúspěšné zpětné čtení nebo jiná hodnota skončí chybou volání služby (i v záznamu automatizace).
+- Nastavení se znovu čte každých 5 minut (rychlé nabíjení každých 30 s, dokud je zapnuté). Neúspěšné čtení ponechá poslední hodnotu. Odmítnuté čtení senzorů ovládání nikdy nezmění.
+- Výkon a stav nabití v ekonomickém režimu jsou parametry jako v klasické integraci: použijí se při výběru režimu ekonomického nabíjení nebo vybíjení, případně hned, pokud je takový režim aktivní.
+
+### EMS režim pro externí řízení
+
+Správce energie (např. SolarML) může řídit baterii přes **EMS režim** a **výkonový limit EMS**, aniž by měnil provozní režim nebo ekonomické sloty: `auto` (vlastní spotřeba), `import_ac` (nabíjení ze sítě výkonem z limitu ve W), `conserve` (baterie se nevybíjí, FVE ji smí nabíjet) a `export_ac` (vybíjení do sítě výkonem z limitu). Pro takové řízení platí:
+
+- EMS režim a výkonový limit EMS se zapíšou jen tehdy, když má měnič jinou hodnotu. Nové nastavení stejné hodnoty měnič jen přečte a nic nezapíše.
+- `homeassistant.update_entity` na ovládací entitě hned přečte nastavení z měniče, takže volající má doklad, co měnič skutečně drží. Když čtení selže, nový stav se nezapíše.
+- S volbou **Pronájem EMS režimu** (minuty, ve výchozím stavu vypnuto) se vynucený EMS režim (cokoli kromě `auto`), který v této době nikdo znovu nenastaví, vrátí na `auto` a jeho výkon na 0. Nové nastavení EMS režimu nebo jeho výkonu pronájem obnoví a do měniče nic nezapíše. Vynucený režim nalezený po startu nebo nastavený z jiné aplikace (SolarGo, SEMS) dostane jeden pronájem od chvíle, kdy se přečte. Konec pronájmu ukazuje atribut `lease_expires` výběru EMS režimu.
+- Každé ovládání má atribut `read_at`: čas posledního čtení vyžádaného přes `homeassistant.update_entity` nebo zápisem. Řídicí systém, který po zápisu entitu obnoví, tak vidí nový stav i při stejné hodnotě (Home Assistant by jinak nechal staré `last_reported`). Pronájem běží v Home Assistantu: když se zastaví samotný Home Assistant, měnič zůstane v posledním režimu.
+- Výběr provozního režimu (obecný, eko, eko nabíjení …) nechá knihovnu zapsat také EMS režim `auto`. Automatizace, které mění provozní režim, proto ukončí EMS režim nastavený správcem energie.
+
+Ovládání je ve výchozím stavu vypnuté, protože mění chování měniče (dodávku do sítě, ochranu baterie, provozní režim). Zapněte ho jen tehdy, když ho potřebujete, a do jednoho měniče ať zapisuje jen jedna integrace.
+
+## Přechod z klasické integrace GoodWe
+
+Pokud je pro stejný měnič nastavená klasická integrace `goodwe`, nabídne přidání této integrace **převzetí jejích entit**. Klasickou položku nejdřív vypněte (její nabídka → Zakázat). Převzetí přesune stávající záznamy entit i zařízení do této integrace: ID entit, vámi nastavené názvy, oblasti, historie, dlouhodobé statistiky, panel Energie i automatizace zařízení zůstanou zachované. Zároveň se zapne kompatibilita s klasickou integrací. Entity, které tato integrace neposkytuje, zůstanou u klasické položky.
+
+Pozdější odebrání této integrace převzaté entity i zařízení vrátí klasické položce; pro návrat ji stačí znovu povolit.
+
 
 - Chybějící údaje, známé chybové hodnoty jako `65535`/`0xFFFF` a fyzikálně nepravděpodobné hodnoty se nepředají entitám.
 - Nepoužité vstupy, které trvale hlásí hodnotu „bez dat“ (například nezapojený FV string s `-1` nebo `65535`), se tiše ignorují. Chybějící nebo chybová hodnota se započítá jako odmítnutí jen tehdy, když měl stejný senzor v předchozím čtení platnou hodnotu.
@@ -149,11 +188,11 @@ Do [hlášení chyby](https://github.com/Developer089/goodwe-modbus-ha/issues/ne
 
 ## Známá omezení
 
-- Integrace zatím nebyla ověřena na skutečném měniči a filtr nezaručuje bezchybné statistiky.
+- Filtr nezaručuje bezchybné statistiky.
 - Nesprávné mapování registrů nelze opravit kontrolou věrohodnosti. Například [energie dodaná do sítě u ESA (#482)](https://github.com/mletenay/home-assistant-goodwe-inverter/issues/482) může mít uvěřitelnou hodnotu, ale měřit něco jiného.
 - [Přetečení 16bitového `active_power` nad 32,768 kW (#502)](https://github.com/mletenay/home-assistant-goodwe-inverter/issues/502) se neopravuje. U větších instalací upřednostněte `meter_active_power_total`, pokud je dostupný.
 - ES/EM/BP zde nepodporují TCP.
-- Integrace neopravuje staré statistiky, nepřenáší historii jiných integrací a nezapisuje nastavení měniče.
+- Integrace neopravuje staré statistiky. Nastavení měniče zapisuje jen volitelné ovládání (řada ET).
 
 ## Poděkování a licence
 
