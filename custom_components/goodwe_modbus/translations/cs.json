@@ -35,6 +35,18 @@
           "family": "Ponechte automatickou detekci; pokud selže, zvolte řadu ručně. Střídače ES/EM/BP fungují jen přes UDP.",
           "comm_addr": "0 = výchozí hodnota knihovny (0xF7 pro ET/ES, 0x7F pro DT)."
         }
+      },
+      "legacy": {
+        "title": "Nalezena klasická integrace GoodWe",
+        "description": "Pro tento střídač je nastavená klasická integrace GoodWe ({title}). Převzetí přesune její entity do této integrace se stejnými ID entit, historií, statistikami i zařízením, takže karty a automatizace fungují dál. Klasickou položku nejdřív vypněte; pozdější odebrání této integrace entity vrátí zpět.",
+        "data": {
+          "take_over": "Převzít entity klasické integrace",
+          "controls_enabled": "Zapnout ovládání střídače"
+        },
+        "data_description": {
+          "take_over": "Zapne také kompatibilitu s klasickou integrací (názvy a třídy stavu).",
+          "controls_enabled": "Čísla, výběry, přepínače a tlačítka, která zapisují nastavení do střídače, stejně jako v klasické integraci."
+        }
       }
     },
     "error": {
@@ -42,7 +54,8 @@
       "es_requires_udp": "Střídače ES/EM/BP lze číst jen přes UDP.",
       "udp_port_must_be_8899": "UDP funguje jen na portu 8899.",
       "tcp_port_not_8899": "Port 8899 je vyhrazen pro UDP; pro Modbus TCP použijte 502.",
-      "unknown": "Neočekávaná chyba."
+      "unknown": "Neočekávaná chyba.",
+      "legacy_entry_loaded": "Nejdřív vypněte položku klasické integrace GoodWe, aby se střídačem komunikovala jen jedna integrace."
     },
     "abort": {
       "already_configured": "Tento střídač je již nastaven.",
@@ -64,7 +77,10 @@
           "rated_power": "Jmenovitý výkon (0 = automaticky)",
           "grid_max_power": "Limit připojení k síti (0 = automaticky)",
           "grace_period": "Doba tolerance výpadku",
-          "zero_power_when_offline": "Hlásit 0 W, když je střídač offline"
+          "zero_power_when_offline": "Hlásit 0 W, když je střídač offline",
+          "legacy_compat": "Kompatibilita s klasickou integrací GoodWe",
+          "controls_enabled": "Ovládání střídače (zápis nastavení)",
+          "ems_lease": "Pronájem EMS režimu (0 = vypnuto)"
         },
         "data_description": {
           "scan_interval": "Počet sekund mezi čteními (5–300).",
@@ -76,7 +92,10 @@
           "rated_power": "kW. Slouží pro meze věrohodnosti. Ponechte 0 pro zjištění ze střídače nebo z názvu modelu.",
           "grid_max_power": "kW. Maximální odběr/dodávka ze sítě. 0 = 4 × jmenovitý výkon, nejméně 50 kW.",
           "grace_period": "Počet sekund, po které zůstanou poslední hodnoty dostupné, když střídač přestane odpovídat. Musí být alespoň dvojnásobek intervalu čtení. Čítače energie si vždy ponechají poslední hodnotu.",
-          "zero_power_when_offline": "Senzory výkonu FV, AC a záložního výstupu ukazují po uplynutí tolerance 0 W místo nedostupné (např. v noci)."
+          "zero_power_when_offline": "Senzory výkonu FV, AC a záložního výstupu ukazují po uplynutí tolerance 0 W místo nedostupné (např. v noci).",
+          "legacy_compat": "Použije názvy senzorů, ikony a třídy stavu jako klasická integrace GoodWe, aby převzaté entity zachovaly dlouhodobé statistiky. Ověřování hodnot se nemění.",
+          "controls_enabled": "Vytvoří čísla, výběry, přepínače a tlačítka jako klasická integrace GoodWe. Výchozí stav je vypnuto: integrace pak jen čte. Nastavení se zapíše jen při změně uživatelem nebo automatizací a hned se přečte zpět.",
+          "ems_lease": "Minuty. Vynucený EMS režim (cokoli kromě auto), který nikdo v této době znovu nenastaví, se vrátí na auto. Když řídicí systém (např. SolarML) přestane řídit, baterie tak nezůstane nabíjet ani vybíjet. Opětovné nastavení stejného EMS režimu nebo výkonu pronájem obnoví a do střídače nic nezapíše. 0 = vypnuto: EMS režim platí, dokud ho někdo nezmění."
         }
       }
     },
@@ -94,9 +113,9 @@
     "family": {
       "options": {
         "auto": "Automatická detekce",
-        "ET": "ET / EH / BT / BH",
-        "ES": "ES / EM / BP",
-        "DT": "DT / MS / NS / XS"
+        "et": "ET / EH / BT / BH",
+        "es": "ES / EM / BP",
+        "dt": "DT / MS / NS / XS"
       }
     },
     "strictness": {
@@ -229,6 +248,75 @@
       "last_successful_poll": {
         "name": "Poslední úspěšné čtení"
       }
+    },
+    "button": {
+      "synchronize_clock": {
+        "name": "Synchronizovat hodiny střídače"
+      },
+      "start_inverter": {
+        "name": "Start střídače"
+      },
+      "stop_inverter": {
+        "name": "Stop střídače"
+      }
+    },
+    "number": {
+      "battery_discharge_depth": {
+        "name": "Maximum vybití (v síti)"
+      },
+      "battery_discharge_depth_offline": {
+        "name": "Maximum vybití (backup)"
+      },
+      "eco_mode_power": {
+        "name": "Výkon v ekonomickém režimu"
+      },
+      "eco_mode_soc": {
+        "name": "Stav nabítí baterie ekonomickém režimu"
+      },
+      "grid_export_limit": {
+        "name": "Limit dodávky do sítě"
+      },
+      "fast_charging_power": {
+        "name": "Rychlé nabíjení výkon"
+      },
+      "fast_charging_soc": {
+        "name": "Rychlé nabíjení stav baterie"
+      },
+      "soc_upper_limit": {
+        "name": "Horní mez nabití baterie"
+      }
+    },
+    "switch": {
+      "grid_export_limit_switch": {
+        "name": "Řízení dodávky do sítě"
+      },
+      "fast_charging_switch": {
+        "name": "Rychlé nabíjení"
+      },
+      "load_control": {
+        "name": "Řízení zátěže"
+      },
+      "backup_supply_switch": {
+        "name": "Záloha"
+      },
+      "dod_holding_switch": {
+        "name": "Udržovat DOD baterie"
+      }
+    },
+    "select": {
+      "operation_mode": {
+        "name": "Provozní režim střídače",
+        "state": {
+          "backup": "Režim zálohy",
+          "eco": "Ekonomický režim",
+          "eco_charge": "Režim ekonomického nabíjení",
+          "eco_discharge": "Režim ekonomického vybíjení",
+          "general": "Obecný režim",
+          "off_grid": "Režim vypnuté sítě",
+          "peak_shaving": "Režim pokrývání špiček",
+          "self_use": "Vlastní spotřeba"
+        }
+      }
     }
   },
   "issues": {
@@ -243,6 +331,23 @@
     "many_rejections": {
       "title": "Mnoho neplatných hodnot ze střídače {title}",
       "description": "Za poslední hodinu bylo odmítnuto {count} hodnot. Zkontrolujte připojení (UDP vs. Modbus TCP, WiFi/LAN modul) a firmware střídače, případně snižte přísnost filtru v možnostech. Podrobnosti najdete v README."
+    }
+  },
+  "exceptions": {
+    "write_failed": {
+      "message": "Zápis {entity} do střídače selhal: {error}"
+    },
+    "readback_failed": {
+      "message": "{entity} se zapsalo, ale zpětné čtení selhalo: {error}"
+    },
+    "readback_mismatch": {
+      "message": "Střídač po zápisu {requested} hlásí u {entity} hodnotu {actual}."
+    },
+    "value_out_of_range": {
+      "message": "Hodnota {value} je mimo rozsah: použijte {min} až {max}."
+    },
+    "legacy_entry_loaded": {
+      "message": "Nejdřív vypněte položku klasické integrace GoodWe „{title}“; stále komunikuje se střídačem."
     }
   }
 }

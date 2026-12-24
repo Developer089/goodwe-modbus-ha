@@ -78,6 +78,7 @@ async def async_get_config_entry_diagnostics(
                     "by_key": dict(stats.by_key),
                     "last_rejection_at": stats.last_rejection_at,
                     "rebased": dict(stats.rebased),
+                    "disabled_checks": dict(stats.disabled_checks),
                     "recent": [rejection_as_dict(r) for r in reversed(stats.recent)],
                 },
                 "specs": specs,

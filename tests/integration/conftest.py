@@ -120,3 +120,9 @@ async def setup_integration(
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
     await hass.async_block_till_done()
     return mock_config_entry
+
+
+@pytest.fixture(autouse=True)
+def no_readback_delay(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Re-read written settings without waiting."""
+    monkeypatch.setattr("custom_components.goodwe_modbus.controls.READBACK_DELAY_S", 0)

@@ -30,10 +30,11 @@ def test_byte_shift_spike() -> None:
     validator = seeded("e_bat_charge_total", 1.5)
     outputs, results = run(validator, "e_bat_charge_total", [1.5, 4454.4, 1.5], T0)
     assert outputs == [1.5, 1.5, 1.5]
-    assert reasons(results) == [R.SPIKE]
+    # x3000 the allowance: impossible, the whole poll is discarded.
+    assert reasons(results) == [R.SPIKE, R.POLL_QUARANTINE]
     rejection = results[1].rejections[0]
     assert rejection.raw == 4454.4 and rejection.last_valid == 1.5
-    assert rejection.detail.startswith("rise 4452.9 > allowed 0.5 in 10 s")
+    assert rejection.detail.startswith("rise 4452.9 > physical limit 0.5 in 10 s")
     assert results[2].pending == {}
 
 
@@ -42,14 +43,15 @@ def test_dip_to_zero() -> None:
     validator = seeded("e_total", 1000.0)
     outputs, results = run(validator, "e_total", [1000.0, 0, 1000.0], T0)
     assert outputs == [1000.0, 1000.0, 1000.0]
-    assert reasons(results) == [R.DECREASE]
+    assert reasons(results) == [R.DECREASE, R.POLL_QUARANTINE]
 
 
 def test_minus_point_one_on_lifetime_counter() -> None:
     validator = seeded("e_total", 1000.0)
     outputs, results = run(validator, "e_total", [1000.0, -0.1, -5, 1000.1], T0)
     assert outputs == [1000.0, 1000.0, 1000.0, 1000.1]
-    assert reasons(results) == [R.SENTINEL]
+    # -0.1 is a no-data marker; -5 is no marker but an impossible energy.
+    assert reasons(results) == [R.SENTINEL, R.OUT_OF_RANGE]
 
 
 def test_restart_after_two_hours_offline() -> None:
@@ -160,18 +162,26 @@ def test_first_value_strict_needs_four_polls() -> None:
 
 def test_first_value_confirm_one_is_immediate() -> None:
     validator = make_validator(confirm_polls=1)
-    outputs, _ = run(validator, "e_total", [10.0, 40.0], T0)
-    assert outputs == [10.0, 40.0]
+    outputs, _ = run(validator, "e_total", [10.0, 10.1, 40.0], T0)
+    # The first value needs no confirmation; +30 kWh in 10 s is still nonsense.
+    assert outputs == [10.0, 10.1, 10.1]
 
 
-def test_confirmed_counter_jump(caplog: pytest.LogCaptureFixture) -> None:
-    caplog.set_level(logging.INFO)
+def test_impossible_jump_is_never_published_by_repetition(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """+100 kWh in 10 s cannot be energy, however often it repeats. If it
+    persists for an hour, the counter continues from 1000 with an offset."""
+    caplog.set_level(logging.WARNING)
     validator = seeded("e_total", 1000.0)
-    outputs, results = run(validator, "e_total", [1100.0, 1100.0, 1100.1, 1100.2], T0)
-    assert outputs == [1000.0, 1000.0, 1100.1, 1100.2]
-    assert reasons(results) == [R.SPIKE, R.SPIKE]
-    assert "confirmed after 3 polls" in caplog.text
-    assert "2/3" in results[1].rejections[0].detail
+    series = [1000.0] + [round(1100.0 + 0.001 * i, 3) for i in range(370)]
+    outputs, results = run(validator, "e_total", series, T0)
+    assert reasons(results[:3]) == [R.SPIKE, R.POLL_QUARANTINE, R.SPIKE]
+    assert all(out == 1000.0 for out in outputs[:360])
+    assert all(b >= a for a, b in zip(outputs, outputs[1:]))
+    assert outputs[-1] < 1000.1
+    assert "counter jump detected" in caplog.text
+    assert "e_total" in validator.stats.rebased
 
 
 def test_spike_candidate_dropped_by_lower_value() -> None:
@@ -213,7 +223,7 @@ def test_hours_counter() -> None:
     validator = seeded("h_total", 5000)
     outputs, results = run(validator, "h_total", [5000, 5001, 5001, 5009, 5001, 4000], T0)
     assert outputs == [5000, 5001, 5001, 5001, 5001, 5001]
-    assert reasons(results) == [R.SPIKE, R.DECREASE]
+    assert reasons(results) == [R.SPIKE, R.POLL_QUARANTINE, R.DECREASE, R.POLL_QUARANTINE]
 
 
 def test_hours_counter_hourly_increment_over_long_polls() -> None:
@@ -243,7 +253,8 @@ def test_random_glitches_never_break_monotonicity(seed: int) -> None:
     glitched_last = False
     battery_true = 50.0
     for _ in range(2000):
-        true_value = round(true_value + rng.choice((0, 0, 0.1, 0.1, 0.2)), 1)
+        # At most 0.1 kWh per 10 s poll, 9 kWh/h on average: within 15 kW.
+        true_value = round(true_value + rng.choice((0, 0, 0, 0.1)), 1)
         battery_true = round(battery_true + rng.choice((0, 0.1)), 1)
         raw_e, raw_b = true_value, battery_true
         if not glitched_last and rng.random() < 0.15:
