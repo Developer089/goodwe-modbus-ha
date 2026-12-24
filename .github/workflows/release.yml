@@ -31,7 +31,7 @@ jobs:
         run: zip -r "$GITHUB_WORKSPACE/goodwe_modbus.zip" . -x "*/__pycache__/*" "__pycache__/*" "*.pyc" "*.pyo"
 
       - name: Attach ZIP to release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: goodwe_modbus.zip
           fail_on_unmatched_files: true
