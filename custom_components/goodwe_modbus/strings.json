@@ -360,6 +360,9 @@
     "write_failed": {
       "message": "Writing {entity} to the inverter failed: {error}"
     },
+    "read_failed": {
+      "message": "{entity} could not be read, so nothing was written: {error}"
+    },
     "readback_failed": {
       "message": "{entity} was written, but reading it back failed: {error}"
     },

@@ -337,6 +337,9 @@
     "write_failed": {
       "message": "Zápis {entity} do střídače selhal: {error}"
     },
+    "read_failed": {
+      "message": "{entity} se nepodařilo přečíst, proto se nic nezapsalo: {error}"
+    },
     "readback_failed": {
       "message": "{entity} se zapsalo, ale zpětné čtení selhalo: {error}"
     },

@@ -11,10 +11,18 @@ from goodwe.inverter import EMSMode
 from homeassistant.components.select import SelectEntity, SelectEntityDescription
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .controls import READ_ERRORS, GoodWeControlEntity, GoodWeControls
+from .controls import (
+    EMS_AUTO,
+    MAX_UNREAD_WRITES,
+    READ_ERRORS,
+    ControlReadError,
+    GoodWeControlEntity,
+    GoodWeControls,
+)
 from .coordinator import GoodWeModbusConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
@@ -88,7 +96,7 @@ async def async_setup_entry(
             entities.append(select)
 
     try:
-        ems = await inverter.get_ems_mode()
+        ems = await controls.support.async_read_at_setup(inverter.get_ems_mode)
     except READ_ERRORS:
         _LOGGER.debug("EMS mode is not supported", exc_info=True)
     else:
@@ -185,6 +193,9 @@ class GoodWeEmsModeSelect(GoodWeControlEntity, SelectEntity):
     The mode is written only when the inverter holds another one. Every set,
     also one that writes nothing, renews the EMS mode lease (option
     ``ems_lease``): a forced mode nobody renews in time is switched back to auto.
+
+    Going back to auto does not depend on a read: when the mode cannot be read, auto
+    is written anyway. A forced mode is written only after a successful read.
     """
 
     def __init__(
@@ -199,6 +210,7 @@ class GoodWeEmsModeSelect(GoodWeControlEntity, SelectEntity):
         super().__init__(controls, entry, serial, EMS_MODE.key, legacy)
         self.entity_description = EMS_MODE
         self._attr_current_option = current
+        self._unread_writes = 0  # writes of auto since the mode could last be read
 
     async def async_added_to_hass(self) -> None:
         """Register for the lease; a forced mode found at setup gets one lease."""
@@ -224,25 +236,40 @@ class GoodWeEmsModeSelect(GoodWeControlEntity, SelectEntity):
     async def _async_read(self) -> None:
         mode = await self._controls.inverter.get_ems_mode()
         self._attr_current_option = mode.name.lower() if mode is not None else None
+        self._unread_writes = 0
         self._controls.ems_observed(self._attr_current_option)
 
     async def async_select_option(self, option: str) -> None:
         """Set the EMS mode (written only on a change) and renew the lease."""
-        mode = EMS_OPTIONS[option]
-        inverter = self._controls.inverter
-        await self._async_write_if_changed(
-            lambda: inverter.set_ems_mode(mode), option, lambda: self._attr_current_option
-        )
+        await self._async_set_ems(option)
         self._controls.ems_renewed(option)
         self.async_write_ha_state()
 
     async def async_expire_lease(self) -> None:
         """Switch a forced mode whose lease expired back to auto."""
-        inverter = self._controls.inverter
-        await self._async_write_if_changed(
-            lambda: inverter.set_ems_mode(EMSMode.AUTO),
-            "auto",
-            lambda: self._attr_current_option,
-        )
-        self._controls.ems_renewed("auto")
+        await self._async_set_ems(EMS_AUTO)
+        self._controls.ems_renewed(EMS_AUTO)
         self.async_write_ha_state()
+
+    async def _async_set_ems(self, option: str) -> None:
+        inverter = self._controls.inverter
+        mode = EMS_OPTIONS[option]
+
+        async def write() -> None:
+            await inverter.set_ems_mode(mode)
+
+        def read_back() -> str | None:
+            return self._attr_current_option
+
+        try:
+            await self._async_write_if_changed(write, option, read_back)
+        except ControlReadError:
+            if option != EMS_AUTO or self._unread_writes >= MAX_UNREAD_WRITES:
+                raise
+            _LOGGER.warning("The EMS mode cannot be read; writing auto without reading it")
+            try:
+                await self._async_write(write, option, read_back)
+            except HomeAssistantError as err:
+                if err.translation_key != "write_failed":
+                    self._unread_writes += 1  # the inverter took it, only the read failed
+                raise

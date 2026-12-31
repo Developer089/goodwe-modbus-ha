@@ -39,6 +39,7 @@ from .const import (
     STORAGE_VERSION,
     STORE_SAVE_DELAY,
 )
+from .support import InverterSupport
 from .validation import (
     DataValidator,
     SensorInfo,
@@ -107,6 +108,7 @@ class GoodWeModbusCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ),
         )
         self.inverter = inverter
+        self.support = InverterSupport(inverter)
         rated_kw = float(options.get(CONF_RATED_POWER, DEFAULT_RATED_POWER) or 0)
         self.rated_power_w, self.rated_power_source = resolve_rated_power(
             rated_kw if rated_kw > 0 else None,
@@ -165,6 +167,7 @@ class GoodWeModbusCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if reset_keys:
             _LOGGER.debug("Midnight rollover reset daily counters: %s", reset_keys)
 
+        self.support.restore_values(now)
         try:
             raw = await self.inverter.read_runtime_data()
         except Exception as err:  # noqa: BLE001 - every library failure is a comm failure

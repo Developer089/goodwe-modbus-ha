@@ -33,6 +33,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
+from .support import InverterSupport
 
 if TYPE_CHECKING:
     from .coordinator import GoodWeModbusConfigEntry
@@ -51,9 +52,16 @@ READBACK_DELAY_S: Final = 2.0
 REFRESH_TICK: Final = timedelta(seconds=30)
 
 EMS_AUTO: Final = "auto"
+# Going back to auto may be written without reading the mode first. When the inverter
+# takes such a write but still cannot be read, stop after this many (its memory).
+MAX_UNREAD_WRITES: Final = 3
 
 # Exceptions raised by the library for unsupported settings or bad answers.
 READ_ERRORS: Final = (InverterError, ValueError, TimeoutError, OSError)
+
+
+class ControlReadError(HomeAssistantError):
+    """A setting could not be read before a write, so nothing was written."""
 
 
 class GoodWeControls:
@@ -65,10 +73,12 @@ class GoodWeControls:
         inverter: goodwe.Inverter,
         *,
         ems_lease: timedelta = timedelta(0),
+        support: InverterSupport | None = None,
     ) -> None:
         """Initialize."""
         self.hass = hass
         self.inverter = inverter
+        self.support = support or InverterSupport(inverter)
         # EMS mode lease (0 = off): a forced EMS mode not renewed in time goes to auto.
         self.ems_lease = ems_lease if ems_lease > timedelta(0) else None
         self.ems_lease_until: datetime | None = None
@@ -233,6 +243,7 @@ class GoodWeControlEntity(Entity):
     async def async_refresh(self) -> None:
         """Read the setting again; keep the last value if the read fails."""
         self._last_refresh = dt_util.utcnow()
+        self._controls.support.restore_settings()
         try:
             await self._async_read()
         except READ_ERRORS as err:
@@ -251,6 +262,7 @@ class GoodWeControlEntity(Entity):
             return  # nothing to read (a button, an eco-mode parameter)
         async with self._controls.lock:
             self._last_refresh = dt_util.utcnow()
+            self._controls.support.restore_settings()
             await self._async_read()
             self._mark_read()
 
@@ -263,6 +275,7 @@ class GoodWeControlEntity(Entity):
     ) -> None:
         """Write, read back and fail loudly if the inverter did not take the value."""
         async with self._controls.lock:
+            self._controls.support.restore_settings()
             try:
                 await write()
             except READ_ERRORS as err:
@@ -307,15 +320,17 @@ class GoodWeControlEntity(Entity):
         """Like :meth:`_async_write`, but read the setting first and write only
         when the inverter holds another value (no needless write to its memory).
 
-        Returns True if something was written.
+        Returns True if something was written. Raises :class:`ControlReadError` when
+        the setting could not be read (nothing was written then).
         """
         async with self._controls.lock:
+            self._controls.support.restore_settings()
             try:
                 await self._async_read()
             except READ_ERRORS as err:
-                raise HomeAssistantError(
+                raise ControlReadError(
                     translation_domain=DOMAIN,
-                    translation_key="readback_failed",
+                    translation_key="read_failed",
                     translation_placeholders={"entity": self._key, "error": str(err)},
                 ) from err
             if read_back() == requested:
@@ -326,6 +341,7 @@ class GoodWeControlEntity(Entity):
         return True
 
     async def _async_reread_quietly(self) -> None:
+        self._controls.support.restore_settings()
         try:
             await self._async_read()
         except READ_ERRORS:

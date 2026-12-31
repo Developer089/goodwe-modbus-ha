@@ -128,6 +128,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GoodWeModbusConfigEntry)
                 hass,
                 inverter,
                 ems_lease=timedelta(minutes=int(options.get(CONF_EMS_LEASE, DEFAULT_EMS_LEASE))),
+                support=coordinator.support,
             )
             if with_controls
             else None
@@ -155,6 +156,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: GoodWeModbusConfigEntry)
     await hass.config_entries.async_forward_entry_setups(
         entry, entry.runtime_data.platforms
     )
+    # Every value and setting was read once: what the library still uses is supported.
+    coordinator.support.remember()
     return True
 
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.8 — 2026-12-31
+
+- **One wrong answer no longer blocks a control until a reload.** The goodwe library takes a single "illegal data address" answer as proof that the inverter does not have the setting and never asks for it again. A GW10K-ET gave that answer for the EMS mode twice in ten days. From then on the mode could not be read or changed for hours, until Home Assistant was restarted, and the EMS mode lease could not switch the forced mode back to auto either. What worked at setup is now remembered, put back and asked for again. The same applies to the blocks of meter, MPPT and second battery values.
+- **Going back to auto does not depend on a read.** When the EMS mode cannot be read, auto is written anyway (at most three times until the mode can be read again). A forced mode is still written only after a successful read.
+- When a setting cannot be read before a write, the error says that nothing was written. Before, it claimed the setting was written.
+
 ## 0.2.7 — 2026-12-19
 
 Fixes from the first test on a GW10K-ET:
